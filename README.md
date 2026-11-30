@@ -5,6 +5,8 @@ Ett turordningsbaserat napoleonskt fältslag på hexkarta – du mot en AI – s
 **Spela:** öppna `index.html` i en webbläsare (ingen installation behövs).
 
 - Ny slumpad karta varje slag (skog, kullar, byar, floder med broar)
+- Eller slåss på en verklig plats: välj ett område på kartan så tolkas vatten, skog, bebyggelse och höjder till ett slagfält, med ort-, vatten- och vägnamn (data från OpenStreetMap och Open-Meteo)
+- Förband med egna grannar står lättare emot reträtt, och artilleri på kullar skjuter över andra trupper
 - Ställ upp dina trupper innan slaget börjar
 - Infanteri, kavalleri och artilleri med olika rörelse och räckvidd
 - Tärningsstrid med träffar och reträttflaggor

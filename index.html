@@ -6,13 +6,21 @@
 <title>Örnar & Kanoner – ett napoleonskt fältslag</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&family=Pirata+One&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&family=Pinyon+Script&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 </head>
 <body>
 <div id="wrap">
-  <div id="boardBox"><canvas id="board"></canvas></div>
+  <div id="boardBox"><canvas id="board"></canvas>
+    <!-- Visas bara på mobil: medaljer, order och nästa-knapp direkt under kartan -->
+    <div id="hud">
+      <div class="hs p"><b id="hsp">0</b><span id="hmp"></span></div>
+      <div class="hmid"><div id="hstat"></div><div id="hord"></div></div>
+      <div class="hs a"><span id="hma"></span><b id="hsa">0</b></div>
+      <button id="hNext">Nästa ⏎</button>
+    </div>
+  </div>
   <aside>
     <h1>Örnar & Kanoner</h1>
     <div class="sub">Ett fältslag anno 1809 – du för de blå mot AI:ns röda</div>
@@ -36,15 +44,27 @@
         <tr><td>Artilleri (2)</td><td>1, utan eld</td><td>3 / 3 / 2 / 2 / 1</td></tr>
       </table>
       <p><b>Tärningar:</b> Inf, Inf, Kav, Art, ⚑, ⚔. Symbol som matchar målet eller ⚔ = träff. ⚑ = målet retirerar ett steg (kan det inte – förlorar det en styrka).</p>
-      <p><b>Terräng:</b> Skog −1 tärning, bryter sikt, stoppar rörelse. By −1 (−2 mot kavalleri), bryter sikt, stoppar rörelse. Kulle −1 om anfallaren inte själv står på en kulle, bryter sikt. I skog och by får försvararen ignorera en ⚑. Flod går inte att korsa – använd broarna.</p>
-      <p><b>Strid:</b> Den som anfalls slår inte tillbaka direkt – den får svara på sitt eget drag. Kavalleri som slår ut eller kastar tillbaka fienden i närstrid rycker fram. Förband intill en fiende måste stanna och kan bara anfalla intilliggande fiender.</p>
+      <p><b>Terräng:</b> Skog −1 tärning, bryter sikt, stoppar rörelse. By −1 (−2 mot kavalleri), bryter sikt, stoppar rörelse. Kulle −1 om anfallaren inte själv står på en kulle, bryter sikt. I skog och by får försvararen ignorera en ⚑. Flod går inte att korsa – använd broarna. Artilleri på en kulle skjuter över andra förband.</p>
+      <p><b>Strid:</b> Den som anfalls slår inte tillbaka direkt – den får svara på sitt eget drag. Kavalleri som slår ut eller kastar tillbaka fienden i närstrid rycker fram. Förband intill en fiende måste stanna och kan bara anfalla intilliggande fiender. <b>Stöd:</b> ett förband med ett eget förband bredvid står emot varje ⚑ med 1/3 chans, med två eller fler grannar 2/3.</p>
+      <p><b>Verklig plats:</b> Välj ett område på kartan så tolkas vatten som flod, bebyggelse som by, skog som skog och höjder som kullar. Klicka på en by, ett vatten eller en väg för att se namnet.</p>
       <p><b>Seger:</b> Först till <b>6 medaljer</b>. <span style="color:#7a1010">⚔-medalj</span> för varje utslaget fiendeförband (behålls), plus <span style="color:#1f3a7a">★-medalj</span> för varje medaljmål på kartan så länge du står på det.</p>
     </details>
-    <div class="row"><button id="newGame">Nytt slag (ny karta)</button></div>
+    <div class="row"><button id="newGame">Ny slumpad karta</button><button id="realMap">Verklig plats 🗺</button></div>
   </aside>
 </div>
-<div id="overlay"><div class="card"><h2 id="ovTitle"></h2><p id="ovText"></p><button id="ovBtn">Nytt slag</button></div></div>
+<div id="overlay"><div class="card"><h2 id="ovTitle"></h2><p id="ovText"></p>
+  <div class="ovbtns"><button id="ovSame">Samma slagfält igen</button><button id="ovBtn">Ny slumpad karta</button><button id="ovReal">Verklig plats 🗺</button></div></div></div>
+<!-- Kartväljare för slagfält på en verklig plats -->
+<div id="mapModal"><div class="mcard">
+  <div class="mhead">
+    <h2>Välj ditt slagfält</h2>
+    <form id="mSearch"><input id="mQ" type="search" placeholder="Sök plats, t.ex. din by"><button type="submit">Sök</button><button type="button" id="mLoc" title="Min position">📍</button></form>
+  </div>
+  <div id="mBox"><div id="lmap"></div><div id="mFrame"><span>Slagfältet</span></div></div>
+  <div class="mfoot"><span id="mMsg"></span><button id="mCancel">Avbryt</button><button id="mGo">Skapa slagfält ⚔</button></div>
+</div></div>
 
 <script src="js/game.js"></script>
+<script src="js/realmap.js"></script>
 </body>
 </html>

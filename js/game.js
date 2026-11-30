@@ -8,7 +8,9 @@ const LW = Math.ceil(PAD * 2 + W * (COLS + 0.5)), LH = Math.ceil(PAD * 2 + S * (
 const ZONE = { P: [6, 7, 8], A: [0, 1, 2] };
 const FONT_SC = "'IM Fell English SC', 'Palatino Linotype', Palatino, serif";
 const FONT_B = "'IM Fell English', 'Palatino Linotype', Palatino, serif";
-let MAP, OBJECTIVES, mapSeed = 1;
+const FONT_T = "'Pinyon Script', 'IM Fell English', cursive";
+// REAL är null för slumpade kartor, annars data om en verklig plats (se realmap.js)
+let MAP, OBJECTIVES, mapSeed = 1, REAL = null;
 const TER = {
   '.': { n: 'Öppen mark', d: 'Inga effekter.' },
   F: { n: 'Skog', d: '−1 tärning mot förband här. Bryter sikt. Stoppar rörelse.' },
@@ -60,16 +62,17 @@ function cubeRound(q, r, s) {
   if (dq > dr && dq > ds) rq = -rr - rs; else if (dr > ds) rr = -rq - rs;
   return [rq, rr];
 }
-function blocksLOS(c, r) { const t = ter(c, r); return t === 'F' || t === 'T' || t === 'H' || !!unitAt(c, r); }
+// overUnits: artilleri på en kulle skjuter över andra förband (men inte genom terräng)
+function blocksLOS(c, r, overUnits) { const t = ter(c, r); return t === 'F' || t === 'T' || t === 'H' || (!overUnits && !!unitAt(c, r)); }
 // Siktlinje: stega längs linjen mellan hexarna och kolla att inget skymmer.
 // Den lilla förskjutningen (1e-6) avgör åt vilket håll linjen lutar när den går exakt längs en kant.
-function hasLOS(c1, r1, c2, r2) {
+function hasLOS(c1, r1, c2, r2, overUnits = false) {
   const a = ax(c1, r1), b = ax(c2, r2), N = hexDist(c1, r1, c2, r2);
   for (let i = 1; i < N; i++) {
     const t = i / N;
     const [rq, rr] = cubeRound(a.q + 1e-6 + (b.q - a.q) * t, a.r + 2e-6 + (b.r - a.r) * t, a.s - 3e-6 + (b.s - a.s) * t);
     const [c, r] = axToOff(rq, rr);
-    if (inB(c, r) && blocksLOS(c, r)) return false;
+    if (inB(c, r) && blocksLOS(c, r, overUnits)) return false;
   }
   return true;
 }
@@ -160,15 +163,20 @@ function deploy(side) {
 }
 
 // Nytt slag: ny karta, nya trupper och uppställningsfas
-function init() {
+function init(real) {
   uid = 0; units = []; kills = { P: 0, A: 0 }; over = false; sel = null; selMoves = null; selTargets = [];
   busy = false; turnNo = 1; fx = []; aiIdle = 0; lastScore = { P: 0, A: 0 };
-  genMap(); buildTerrain();
+  REAL = real || null;
+  if (REAL) { MAP = REAL.map.slice(); OBJECTIVES = REAL.objectives.map(o => o.slice()); mapSeed = REAL.seed; } else genMap();
+  buildTerrain();
+  document.querySelector('.sub').textContent = (REAL ? REAL.name : 'Ett fältslag anno 1809') + ' – du för de blå mot AI:ns röda';
+  document.getElementById('ovSame').style.display = REAL ? '' : 'none';
   deploy('A'); deploy('P');
   objHolder = OBJECTIVES.map(() => null);
   document.getElementById('log').innerHTML = '';
   document.getElementById('dice').innerHTML = '<div class="dh">Tärningar visas här.</div>';
   document.getElementById('overlay').style.display = 'none';
+  if (REAL) log(`${REAL.name}! Slagfältet bygger på verklig karta och höjddata.`, 'sys');
   log('Nytt slagfält! Ställ upp dina trupper i det blå området och tryck "Starta slaget".', 'sys');
   phase = 'deploy';
   updateUI(); updateInfo();
@@ -220,13 +228,16 @@ function pathTo(reach, k) {
 }
 // Får förbandet fortfarande anfalla, givet hur långt det har gått?
 const canFire = u => !u.attacked && u.moveDist <= UT[u.type].fireMove;
+// Artilleri som står på en kulle kan skjuta över egna och fientliga förband
+const firesOver = (u, c, r) => u.type === 'art' && ter(c, r) === 'H';
 // Möjliga mål. Står man intill en fiende får man bara anfalla de intilliggande.
 function targetsFrom(u, c, r) {
   const en = enemiesOf(u.side);
   const adj = en.filter(e => hexDist(c, r, e.c, e.r) === 1);
   if (adj.length) return adj;
   const rng = UT[u.type].dice.length;
-  return en.filter(e => { const d = hexDist(c, r, e.c, e.r); return d <= rng && hasLOS(c, r, e.c, e.r); });
+  const over = firesOver(u, c, r);
+  return en.filter(e => { const d = hexDist(c, r, e.c, e.r); return d <= rng && hasLOS(c, r, e.c, e.r, over); });
 }
 // Tärningsavdrag beroende på målets terräng
 function terrainMod(attType, ac, ar, dc, dr) {
@@ -241,6 +252,9 @@ function diceFor(a, ac, ar, d) {
   if (!n) return 0;
   return Math.max(1, n + terrainMod(a.type, ac, ar, d.c, d.r));
 }
+// Intilliggande egna förband (max 2 räknas) gör att förbandet lättare står emot ⚑
+const supportOf = u => Math.min(2, neighbors(u.c, u.r).filter(([c, r]) => { const f = unitAt(c, r); return f && f !== u && f.side === u.side; }).length);
+const HOLD_P = [0, 1 / 3, 2 / 3];
 // Reträtt går mot den egna kanten, helst till en hex som inte gränsar till fiender
 function retreatHex(u) {
   const dr = u.side === 'P' ? 1 : -1;
@@ -320,6 +334,17 @@ async function attack(a, d) {
   else if (flags > 0) {
     const t = ter(d.c, d.r);
     if (t === 'F' || t === 'T') { flags--; log(`${nameOf(d)} håller ställningen (ignorerar ⚑)`, d.side); }
+    // Stöd från grannar: varje ⚑ ignoreras med 1/3 (en granne) eller 2/3 (två eller fler) chans
+    const sup = supportOf(d);
+    if (sup && flags > 0) {
+      let held = 0;
+      for (let i = 0; i < flags; i++) if (Math.random() < HOLD_P[sup]) held++;
+      if (held) {
+        flags -= held;
+        pop(d.c, d.r, 'Står fast!', '#cfe0ff', -30);
+        log(`${nameOf(d)} får stöd av ${sup === 1 ? 'ett grannförband' : 'två grannförband'} och står emot ${held} ⚑`, d.side);
+      }
+    }
     for (let i = 0; i < flags; i++) {
       const dest = retreatHex(d);
       if (dest) { await animateMove(d, [dest]); retreated = true; }
@@ -390,7 +415,7 @@ function onDeployClick(h) {
     if (u && u.side === 'P') { [u.c, u.r, sel.c, sel.r] = [sel.c, sel.r, u.c, u.r]; deselect(); return; }
     if (!u && inZone('P', h.c, h.r)) { sel.c = h.c; sel.r = h.r; deselect(); return; }
   }
-  if (u && u.side === 'P') { sel = u; updateInfo(); } else deselect();
+  if (u && u.side === 'P') { sel = u; updateInfo(); } else { deselect(); if (!u) popPlaceName(h); }
 }
 
 // Klick under spelarens drag: anfall valt mål, flytta, eller välj ett förband
@@ -421,7 +446,7 @@ async function onClick() {
       updateUI(); return;
     }
   }
-  if (u && canAct(u)) select(u); else deselect();
+  if (u && canAct(u)) select(u); else { deselect(); if (!u) popPlaceName(h); }
 }
 
 // "Avsluta drag": startar slaget under uppställningen, annars får AI:n sitt drag
@@ -464,7 +489,10 @@ function posValue(u, c, r, agg) {
   let nearO = 0; if (openObj.length) nearO = Math.min(...openObj.map(([oc, or]) => hexDist(oc, or, c, r)));
   if (u.type === 'art') v -= Math.abs(nearE - 3) * 0.3;
   else v -= (nearE * 0.12 + nearO * 0.16) * agg;
-  for (const [nc, nr] of neighbors(c, r)) { const f = unitAt(nc, nr); if (f && f.side === u.side && f !== u) v += 0.08; }
+  // Grannar i samma armé ger stöd mot reträtt
+  let friends = 0;
+  for (const [nc, nr] of neighbors(c, r)) { const f = unitAt(nc, nr); if (f && f.side === u.side && f !== u) friends++; }
+  v += Math.min(2, friends) * 0.15;
   return v;
 }
 // Förväntade träffar, med bonus för skadade mål, troliga utslag och fiender på mål
@@ -568,9 +596,28 @@ function updateUI() {
   } else if (phase === 'deploy') {
     o.innerHTML = 'Klicka på ett förband och sedan på en ruta i det blå området (eller på ett annat förband för att byta plats).';
   } else o.innerHTML = '&nbsp;';
-  const btn = document.getElementById('endTurn');
-  btn.textContent = phase === 'deploy' ? 'Starta slaget ⚔' : 'Avsluta drag ⏎';
-  btn.disabled = !(phase === 'player' || phase === 'deploy') || over;
+  for (const id of ['endTurn', 'hNext']) {
+    const btn = document.getElementById(id);
+    btn.textContent = phase === 'deploy' ? 'Starta slaget ⚔' : id === 'hNext' ? 'Nästa ⏎' : 'Avsluta drag ⏎';
+    btn.disabled = !(phase === 'player' || phase === 'deploy') || over;
+  }
+  updateHud(st.textContent);
+}
+// Mobil: kompakt rad under kartan med medaljer, order och nästa-knapp
+function miniMedals(side) {
+  const k = kills[side], o = objCount(side);
+  let h = '';
+  for (let i = 0; i < WIN; i++) h += `<i class="mini ${i < k ? 'kill' : i < k + o ? 'obj' : ''}">${i < k ? '⚔' : i < k + o ? '★' : ''}</i>`;
+  return h;
+}
+function updateHud(status) {
+  document.getElementById('hmp').innerHTML = miniMedals('P');
+  document.getElementById('hma').innerHTML = miniMedals('A');
+  document.getElementById('hsp').textContent = score('P');
+  document.getElementById('hsa').textContent = score('A');
+  document.getElementById('hstat').textContent = status;
+  document.getElementById('hord').innerHTML = phase === 'player' && !over
+    ? Array.from({ length: ORDERS }, (_, i) => `<span class="tok ${i < ordersLeft ? '' : 'used'}"></span>`).join('') : '';
 }
 // Infotexten för hexen under muspekaren
 function updateInfo() {
@@ -581,7 +628,11 @@ function updateInfo() {
   if (u) {
     const T = UT[u.type];
     h += `<br><b>${nameOf(u)}</b> – styrka ${u.str}/${T.str}, rörelse ${T.move}, räckvidd ${T.dice.length}`;
+    const sup = supportOf(u);
+    if (sup) h += `<br><span style="opacity:.85">Stöd från ${sup === 1 ? 'en granne' : 'två grannar'}: ${Math.round(HOLD_P[sup] * 100)}% chans att stå emot varje ⚑</span>`;
+    if (firesOver(u, c, r)) h += '<br><span style="opacity:.85">Från kullen skjuter kanonerna över andra förband.</span>';
   }
+  if (REAL) h += realInfo(c, r);
   if (phase === 'deploy' && sel) {
     if (!u && inZone('P', c, r)) h += '<br>Klicka för att placera här.';
     else if (u && u.side === 'P' && u !== sel) h += '<br>Klicka för att byta plats.';
@@ -680,6 +731,7 @@ function buildTerrain() {
     g.restore();
     hexPath(g, x, y, S); g.strokeStyle = 'rgba(60,45,25,.35)'; g.lineWidth = 1; g.stroke();
   }
+  if (REAL) drawRealOverlay(g);
   g.strokeStyle = '#8a6d3b'; g.lineWidth = 2; g.strokeRect(3, 3, LW - 6, LH - 6);
   g.font = `italic 13px ${FONT_B}`; g.fillStyle = 'rgba(60,40,20,.6)';
   g.textAlign = 'right'; g.fillText('Koalitionen ↑', LW - 10, 13); g.textAlign = 'left'; g.fillText('↓ Kejsarens armé', 10, LH - 4);
@@ -930,12 +982,16 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Enter') endPlayerTurn();
 });
 document.getElementById('endTurn').onclick = endPlayerTurn;
+document.getElementById('hNext').onclick = endPlayerTurn;
 document.getElementById('newGame').onclick = () => { if (!busy && phase !== 'ai') init(); };
-document.getElementById('ovBtn').onclick = init;
+document.getElementById('realMap').onclick = () => { if (!busy && phase !== 'ai') openMapPicker(); };
+document.getElementById('ovBtn').onclick = () => init();
+document.getElementById('ovReal').onclick = () => openMapPicker();
+document.getElementById('ovSame').onclick = () => init(REAL);
 const picToggle = document.getElementById('picToggle');
 picToggle.checked = usePics;
 picToggle.onchange = () => { usePics = picToggle.checked; store.set('ornar_pics', usePics ? '1' : '0'); };
 
-init();
-requestAnimationFrame(render);
-if (document.fonts) document.fonts.ready.then(() => buildTerrain());
+// init() körs först när realmap.js har laddats (den definierar funktionerna för verkliga kartor)
+window.addEventListener('DOMContentLoaded', () => { init(); requestAnimationFrame(render); });
+if (document.fonts) document.fonts.ready.then(() => { if (MAP) buildTerrain(); });
