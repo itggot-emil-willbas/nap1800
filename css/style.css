@@ -87,6 +87,31 @@ details td, details th { border:1px solid rgba(0,0,0,.2); padding:2px 4px; text-
 #mMsg { flex:1; font-size:14px; }
 #mMsg.err { color:#8a2420; font-weight:bold; }
 
+#mFrame span.me { top:auto; bottom:-1px; background:#2f4f9a; color:#fff; }
+.mrot { display:flex; gap:8px; align-items:center; font-size:15px; }
+.mrot input { flex:1; min-width:60px; accent-color:#b8892a; }
+.mrot button { padding:4px 10px; }
+#mRotTxt { width:42px; text-align:right; }
+
+/* ---------- Anpassa slag ---------- */
+#cfgModal { position:fixed; inset:0; background:rgba(20,14,8,.75); display:none; align-items:center; justify-content:center; z-index:50; }
+.ccard { background:var(--paper); border:4px double #8a6d3b; border-radius:8px; padding:18px 24px; width:min(400px,94vw); }
+.ccard h2 { font-family:var(--title); font-weight:normal; font-size:38px; margin:0 0 8px; line-height:1; }
+.ccard label { display:flex; justify-content:space-between; align-items:center; margin:8px 0; font-size:16px; }
+.ccard input, .ccard select { font-family:var(--body); font-size:16px; padding:5px 8px; border:1px solid #8a6d3b; border-radius:4px; background:#fffaf0; }
+.ccard input { width:80px; }
+#cMsg { margin:8px 0 2px; } #cMsg.err { color:#8a2420; font-weight:bold; }
+.hint { font-size:13px; opacity:.8; margin:2px 0; }
+
+/* ---------- Vridknappar och stora kartor ---------- */
+#boardScroll { overflow-x:auto; }
+#turnBar { display:flex; justify-content:center; align-items:center; gap:12px; margin-top:6px; font-size:14px; visibility:hidden; }
+#turnBar.on { visibility:visible; }
+#turnBar button { padding:5px 12px; }
+.medals.many { flex-wrap:wrap; gap:2px; }
+.medals.many .medal { zoom:.72; }
+#hud.many .hs span { display:none; }
+
 /* ---------- Mobil: medaljer, order och nästa-knapp under kartan ---------- */
 #hud { display:none; }
 .mini { display:inline-flex; width:15px; height:15px; border-radius:50%; margin-right:2px; font-style:normal; font-size:9px;

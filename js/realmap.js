@@ -10,12 +10,14 @@
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
   'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 const OVERPASS_TIMEOUT_MS = 45000;
-const MAX_WIDTH_M = 6000, MIN_WIDTH_M = 250;
+const MIN_WIDTH_M = 250;
+// Större kartor får täcka ett större område
+const maxWidth = () => Math.min(9000, Math.round(6000 * CFG.cols / 13));
 const PLACE_RANK = { city: 6, town: 5, village: 4, suburb: 3, quarter: 3, neighbourhood: 2, hamlet: 2, locality: 1, isolated_dwelling: 1, farm: 1 };
 const MAJOR_ROAD = /^(motorway|trunk|primary|secondary|tertiary)$/;
 const $id = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-let lmap = null;
+let lmap = null, mapRot = 0;   // mapRot = hur många grader ramen är vriden medurs
 
 // ---------- Kartväljaren ----------
 function loadLeaflet() {
@@ -53,28 +55,43 @@ async function openMapPicker() {
 }
 function closeMapPicker() { $id('mapModal').style.display = 'none'; }
 
-// Ramen har samma proportioner som spelplanen
+// Ramen har samma proportioner som spelplanen. Vriden ram krymps så att hela syns.
 function placeFrame() {
-  const b = $id('mBox'), w = b.clientWidth, h = b.clientHeight, ratio = LW / LH;
-  let fw = w * 0.9, fh = fw / ratio;
-  if (fh > h * 0.84) { fh = h * 0.84; fw = fh * ratio; }
-  Object.assign($id('mFrame').style, { width: fw + 'px', height: fh + 'px', left: (w - fw) / 2 + 'px', top: (h - fh) / 2 + 'px' });
+  const b = $id('mBox'), w = b.clientWidth, h = b.clientHeight, ratio = withCfgSize(() => LW / LH);
+  const a = mapRot * Math.PI / 180, co = Math.abs(Math.cos(a)), si = Math.abs(Math.sin(a));
+  const fw = Math.min(w * 0.9 / (co + si / ratio), h * 0.84 / (si + co / ratio)), fh = fw / ratio;
+  Object.assign($id('mFrame').style, { width: fw + 'px', height: fh + 'px', left: (w - fw) / 2 + 'px', top: (h - fh) / 2 + 'px', transform: `rotate(${mapRot}deg)` });
+  $id('mRotTxt').textContent = mapRot + '°';
 }
+// Ramens mitt, bredd, höjd och vridning, plus den rektangel (n, s, w, e) som täcker hela ramen
 function frameBounds() {
-  const f = $id('mFrame'), x0 = f.offsetLeft, y0 = f.offsetTop;
-  const nw = lmap.containerPointToLatLng([x0, y0]), se = lmap.containerPointToLatLng([x0 + f.offsetWidth, y0 + f.offsetHeight]);
-  return { n: nw.lat, w: nw.lng, s: se.lat, e: se.lng };
+  const f = $id('mFrame'), fw = f.offsetWidth, fh = f.offsetHeight, x = f.offsetLeft + fw / 2, y = f.offsetTop + fh / 2;
+  const ll = (px, py) => lmap.containerPointToLatLng([px, py]);
+  const m = ll(x, y), a = mapRot * Math.PI / 180;
+  const b = { lat0: m.lat, lon0: m.lng, rot: mapRot,
+    wLon: ll(x + fw / 2, y).lng - ll(x - fw / 2, y).lng, hLat: ll(x, y - fh / 2).lat - ll(x, y + fh / 2).lat };
+  const cs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => {
+    const dx = i * fw / 2, dy = j * fh / 2;
+    return ll(x + dx * Math.cos(a) - dy * Math.sin(a), y + dx * Math.sin(a) + dy * Math.cos(a));
+  });
+  b.n = Math.max(...cs.map(p => p.lat)); b.s = Math.min(...cs.map(p => p.lat));
+  b.e = Math.max(...cs.map(p => p.lng)); b.w = Math.min(...cs.map(p => p.lng));
+  return b;
 }
 const fmtLen = m => m >= 1000 ? (m / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(m) + ' m';
 function checkFrame() {
   if (!lmap) return;
-  const b = frameBounds(), m = lmap.distance([b.n, b.w], [b.n, b.e]);
-  const ok = m <= MAX_WIDTH_M && m >= MIN_WIDTH_M;
+  const b = frameBounds(), m = lmap.distance([b.lat0, b.lon0 - b.wLon / 2], [b.lat0, b.lon0 + b.wLon / 2]), max = maxWidth();
+  const ok = m <= max && m >= MIN_WIDTH_M;
   $id('mGo').disabled = !ok;
-  if (ok) setMsg(`Flytta och zooma så att ramen täcker ditt slagfält. Bredd ca ${fmtLen(m)}, varje hexagon ≈ ${fmtLen(m / 13.5)}.`);
-  else setMsg(m > MAX_WIDTH_M ? `Ramen är ${fmtLen(m)} bred – zooma in (högst ${fmtLen(MAX_WIDTH_M)}).` : 'Zooma ut lite.', true);
+  if (ok) setMsg(`Flytta, zooma och vrid så att ramen täcker ditt slagfält. Bredd ca ${fmtLen(m)}, varje hexagon ≈ ${fmtLen(m / (CFG.cols + 0.5))}.`);
+  else setMsg(m > max ? `Ramen är ${fmtLen(m)} bred – zooma in (högst ${fmtLen(max)}).` : 'Zooma ut lite.', true);
 }
 
+function setRot(v) { mapRot = ((Math.round(v) % 360) + 360) % 360; $id('mRot').value = mapRot; if (lmap) { placeFrame(); checkFrame(); } }
+$id('mRot').oninput = e => setRot(+e.target.value);
+$id('mRotL').onclick = () => setRot(mapRot - 15);
+$id('mRotR').onclick = () => setRot(mapRot + 15);
 $id('mCancel').onclick = closeMapPicker;
 $id('mGo').onclick = buildFromFrame;
 $id('mLoc').onclick = () => { if (lmap) { setMsg('Letar efter din position…'); lmap.locate({ setView: true, maxZoom: 15 }); } };
@@ -102,7 +119,7 @@ async function buildFromFrame() {
     const elev = await fetchElevation(b);
     setMsg('Tolkar terrängen…');
     await sleep(20);
-    const real = interpret(b, els, elev);
+    const real = withCfgSize(() => interpret(b, els, elev));
     closeMapPicker();
     init(real);
   } catch (e) {
@@ -152,8 +169,8 @@ out center;`;
 
 // Höjd (m ö.h.) i varje hexagons mitt. Misslyckas det blir kartan platt.
 async function fetchElevation(b) {
-  const pts = [];
-  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const p = center(c, r); pts.push(unproj(b, p.x, p.y)); }
+  const { cols, rows } = CFG, pts = [];
+  withCfgSize(() => { for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const p = center(c, r); pts.push(unproj(b, p.x, p.y)); } });
   const out = [];
   try {
     for (let i = 0; i < pts.length; i += 100) {
@@ -167,13 +184,20 @@ async function fetchElevation(b) {
       out.push(...j.elevation);
     }
   } catch (e) { return null; }
-  return Array.from({ length: ROWS }, (_, r) => out.slice(r * COLS, r * COLS + COLS));
+  return Array.from({ length: rows }, (_, r) => out.slice(r * cols, r * cols + cols));
 }
 
 // ---------- Geometri ----------
 // Lat/lon ↔ pixlar på spelplanen (området är litet nog att räkna linjärt)
-const proj = (b, lat, lon) => ({ x: (lon - b.w) / (b.e - b.w) * LW, y: (b.n - lat) / (b.n - b.s) * LH });
-const unproj = (b, x, y) => ({ lat: b.n - y / LH * (b.n - b.s), lon: b.w + x / LW * (b.e - b.w) });
+// och tar hänsyn till ramens vridning
+function proj(b, lat, lon) {
+  const dx = (lon - b.lon0) / b.wLon * LW, dy = (b.lat0 - lat) / b.hLat * LH, a = b.rot * Math.PI / 180;
+  return { x: LW / 2 + dx * Math.cos(a) + dy * Math.sin(a), y: LH / 2 - dx * Math.sin(a) + dy * Math.cos(a) };
+}
+function unproj(b, x, y) {
+  const dx = x - LW / 2, dy = y - LH / 2, a = b.rot * Math.PI / 180;
+  return { lat: b.lat0 - (dx * Math.sin(a) + dy * Math.cos(a)) / LH * b.hLat, lon: b.lon0 + (dx * Math.cos(a) - dy * Math.sin(a)) / LW * b.wLon };
+}
 
 function feature(lines, tags) {
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -306,17 +330,19 @@ function interpret(b, els, elev) {
   // Båda arméerna behöver plats att ställa upp och en väg till varandra
   for (const side of ['P', 'A']) {
     const n = ZONE[side].reduce((s, r) => s + g[r].filter(t => t !== '~').length, 0);
-    if (n < 12) throw new Error('För mycket vatten där arméerna ska ställa upp – flytta ramen och försök igen.');
+    if (n < Math.max(12, armySize() + 2)) throw new Error('För mycket vatten där arméerna ska ställa upp – flytta ramen och försök igen.');
   }
   ensureCrossing(g);
 
   // Medaljmål i mitten av kartan: byar och kullar först
-  const objectives = [[1, 4, 2.5], [5, 7, 6], [8, 11, 9.5]].map(([c0, c1, ci]) => {
+  const K = objectiveCount(COLS), midR = (ROWS - 1) / 2;
+  const objectives = Array.from({ length: K }, (_, i) => {
+    const c0 = Math.ceil(COLS / K * i), c1 = Math.ceil(COLS / K * (i + 1)) - 1, ci = (c0 + c1) / 2;
     let best = null, bv = -1e9;
-    for (let r = 3; r <= 5; r++) for (let c = c0; c <= c1; c++) {
+    for (let r = midR - 1; r <= midR + 1; r++) for (let c = c0; c <= c1; c++) {
       const t = g[r][c];
       if (t === '~') continue;
-      const v = { T: 3, H: 2.2, F: 0.8, '.': 0.3, B: -1 }[t] - Math.abs(c - ci) * 0.35 - Math.abs(r - 4) * 0.9;
+      const v = { T: 3, H: 2.2, F: 0.8, '.': 0.3, B: -1 }[t] - Math.abs(c - ci) * 0.35 - Math.abs(r - midR) * 0.9;
       if (v > bv) { bv = v; best = [c, r]; }
     }
     return best;
@@ -329,7 +355,7 @@ function interpret(b, els, elev) {
   return {
     map: g.map(row => row.join('')), objectives, info, labels, roads: roadLines,
     name: top ? `Slaget vid ${top.name}` : 'Slaget på okänd mark',
-    seed: Math.floor(Math.random() * 1e9), bounds: b,
+    seed: Math.floor(Math.random() * 1e9), bounds: b, cols: COLS, rows: ROWS,
   };
 }
 
@@ -446,6 +472,13 @@ function drawRealOverlay(g) {
     g.stroke();
   }
   g.setLineDash([]);
+  g.restore();
+  // Norrpil
+  g.save(); g.translate(LW - PAD - 18, PAD + 24); g.rotate(-REAL.bounds.rot * Math.PI / 180);
+  g.fillStyle = 'rgba(245,235,205,.9)'; g.strokeStyle = '#3b2412'; g.lineWidth = 1.2;
+  g.beginPath(); g.arc(0, 0, 18, 0, 7); g.fill(); g.stroke();
+  g.fillStyle = '#8a2420'; g.beginPath(); g.moveTo(0, -16); g.lineTo(5, 2); g.lineTo(-5, 2); g.fill();
+  g.fillStyle = '#3b2412'; g.font = `bold 12px ${FONT_SC}`; g.textAlign = 'center'; g.fillText('N', 0, 14);
   g.restore();
   // Namn
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
