@@ -3,12 +3,12 @@
 // kan regelvyn spara filen och pusha den till GitHub direkt.
 const RULES = {
   "units": {
-    "inf": { "str": 4, "move": 2, "fireMove": 1, "turn": 1, "dice": [3, 2] },
-    "cav": { "str": 3, "move": 3, "fireMove": 3, "turn": 2, "dice": [3] },
-    "art": { "str": 2, "move": 1, "fireMove": 0, "turn": 1, "dice": [3, 3, 2, 2, 1] }
+    "inf": { "str": 5, "move": 2, "fireMove": 1, "turn": 2, "dice": [3, 2] },
+    "cav": { "str": 4, "move": 4, "fireMove": 3, "turn": 1, "dice": [3, 1] },
+    "art": { "str": 2, "move": 1, "fireMove": 0, "turn": 1, "dice": [4, 3, 3, 2, 2, 1] }
   },
-  "aim": { "straight": 1, "angled": -1, "back": -2 },
-  "flank": { "inf": [0, 1, 2, 3], "cav": [0, 1, 2, 3], "art": [0, 1, 2, 3] },
+  "aim": { "straight": 0, "angled": -1, "back": -3 },
+  "flank": { "inf": [0, 0, 1, 2], "cav": [0, 1, 2, 3], "art": [0, 1, 1, 0] },
   "terrain": {
     "F": { "mod": -1, "cavMod": -1, "blocksLOS": true, "stopsMove": true, "ignoreFlags": 1 },
     "T": { "mod": -1, "cavMod": -2, "blocksLOS": true, "stopsMove": true, "ignoreFlags": 1 },
