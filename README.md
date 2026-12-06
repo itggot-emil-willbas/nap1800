@@ -4,9 +4,12 @@ Ett turordningsbaserat napoleonskt fältslag på hexkarta – du mot en AI – s
 
 **Spela:** öppna `index.html` i en webbläsare (ingen installation behövs).
 
+**Utveckla regler:** starta `python3 dev_server.py` och öppna http://localhost:8765. Under **📜 Regelverket** finns alla regelvärden som tabeller. Ändringar gäller direkt i slaget som pågår, och knappen *Spara & pusha till GitHub* skriver `js/rules.js`, committar den och pushar. Servern lyssnar bara lokalt och rör ingen annan fil.
+
 - Ny slumpad, osymmetrisk karta varje slag (skog, kullar, byar, floder med broar). Sidan som gynnas av terrängen får färre trupper
 - Större kartor och valfritt antal infanteri, kavalleri och artilleri
-- Förbanden har en riktning: rak front ger bättre anfall, och anfall i flank eller rygg gör mer skada
+- Förbanden har en riktning: rak front ger bättre anfall, och målet tar mer skada ju längre bakifrån det träffas (framifrån < främre flank < bakre flank < rygg)
+- Tydlig anfallsanimation: siktpil, mynningseld, kula och eld på målet
 - Eller slåss på en verklig plats: välj ett område på kartan så tolkas vatten, skog, bebyggelse och höjder till ett slagfält, med ort-, vatten- och vägnamn (data från OpenStreetMap och Open-Meteo). Slagfältet kan vridas åt valfritt håll
 - Förband med egna grannar står lättare emot reträtt, och artilleri skjuter över trupper och kullar på samma nivå eller lägre
 - Ställ upp dina trupper innan slaget börjar

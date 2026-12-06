@@ -1,0 +1,22 @@
+// Regelverket för Örnar & Kanoner. Alla siffror som styr striden finns här.
+// Ändra helst i spelets regelvy (📜 Regelverket). Körs spelet med `python3 dev_server.py`
+// kan regelvyn spara filen och pusha den till GitHub direkt.
+const RULES = {
+  "units": {
+    "inf": { "str": 4, "move": 2, "fireMove": 1, "turn": 1, "dice": [3, 2] },
+    "cav": { "str": 3, "move": 3, "fireMove": 3, "turn": 2, "dice": [3] },
+    "art": { "str": 2, "move": 1, "fireMove": 0, "turn": 1, "dice": [3, 3, 2, 2, 1] }
+  },
+  "aim": { "straight": 1, "angled": -1, "back": -2 },
+  "flank": { "inf": [0, 1, 2, 3], "cav": [0, 1, 2, 3], "art": [0, 1, 2, 3] },
+  "terrain": {
+    "F": { "mod": -1, "cavMod": -1, "blocksLOS": true, "stopsMove": true, "ignoreFlags": 1 },
+    "T": { "mod": -1, "cavMod": -2, "blocksLOS": true, "stopsMove": true, "ignoreFlags": 1 },
+    "H": { "mod": -1, "cavMod": -1, "blocksLOS": true, "stopsMove": false, "ignoreFlags": 0 }
+  },
+  "faces": { "inf": 2, "cav": 1, "art": 1, "flag": 1, "sabre": 1 },
+  "support": { "one": 33, "two": 67 },
+  "combat": { "minDice": 1, "cavAdvance": true },
+  "battle": { "ordersPer10": 4, "winPer10": 6 },
+  "realMap": { "maxTownPct": 30, "hillPct": 18 }
+};

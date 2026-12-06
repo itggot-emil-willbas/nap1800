@@ -136,3 +136,83 @@ details td, details th { border:1px solid rgba(0,0,0,.2); padding:2px 4px; text-
   .mfoot { flex-wrap:wrap; }
   #mMsg { flex-basis:100%; }
 }
+
+/* ---------- Växla mellan slaget och regelverket ---------- */
+[hidden] { display:none !important; }
+#viewSwitch { display:flex; justify-content:center; gap:0; padding:12px 0 0; }
+#viewSwitch button { border-radius:0; min-width:150px; background:linear-gradient(#e8d9b3,#cdb88a); opacity:.85; position:relative; }
+#viewSwitch button:first-child { border-radius:6px 0 0 6px; }
+#viewSwitch button:last-child { border-radius:0 6px 6px 0; border-left:none; }
+#viewSwitch button.on { background:linear-gradient(#f6e2a8,#d8b866); opacity:1; box-shadow:inset 0 -3px 0 #8a6d3b; }
+#rulesDirty:not(:empty) { display:inline-block; min-width:20px; padding:0 5px; margin-left:4px; border-radius:10px; background:#a8322d; color:#fff;
+                          font-size:13px; line-height:20px; }
+
+/* ---------- Regelvyn ---------- */
+#rulesView { max-width:1180px; margin:16px auto; padding:0 16px 30px; }
+.rhead { display:flex; gap:16px; flex-wrap:wrap; background:var(--paper); border:3px double #8a6d3b; border-radius:6px; padding:14px 18px;
+         box-shadow:0 8px 30px rgba(0,0,0,.5); margin-bottom:14px; }
+.rtitle { flex:1 1 300px; }
+.rtitle h2 { font-family:var(--title); font-weight:normal; font-size:48px; margin:0; line-height:1.1; color:#3b2412; }
+.rtitle p { margin:4px 0 0; font-style:italic; opacity:.8; }
+.rsave { flex:1 1 380px; font-size:14px; }
+#rStatus ul { margin:4px 0 0; padding-left:18px; max-height:140px; overflow:auto; }
+.rbtns { display:flex; gap:8px; flex-wrap:wrap; margin:8px 0 4px; }
+#rMsg { min-height:18px; font-weight:bold; } #rMsg.ok { color:#2c6a2c; } #rMsg.err { color:#8a2420; }
+#rHint { margin:4px 0 0; opacity:.75; font-size:13px; }
+code { background:rgba(0,0,0,.07); padding:0 4px; border-radius:3px; font-size:.92em; }
+.rcard { background:var(--paper); border:3px double #8a6d3b; border-radius:6px; padding:12px 16px 14px; margin-bottom:14px;
+         box-shadow:0 8px 30px rgba(0,0,0,.45); min-width:0; }
+.rcard h3 { font-family:var(--title); font-weight:normal; font-size:32px; margin:0; color:#3b2412; display:flex; align-items:center; gap:10px; }
+.rcard h3 .ri { font-family:var(--body); font-size:20px; width:34px; height:34px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center;
+                background:radial-gradient(circle at 35% 30%, #fff2b8, #e0b23a 55%, #9a7016); border:1.5px solid #6b4a0a; color:#4a3205; }
+.rintro { margin:2px 0 10px; font-style:italic; opacity:.8; font-size:14px; }
+.rgrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(330px, 1fr)); gap:0 14px; }
+.tscroll { overflow-x:auto; }
+.rtable { border-collapse:collapse; font-size:14px; }
+.rtable th, .rtable td { padding:5px 7px; border-bottom:1px dotted rgba(60,40,20,.25); text-align:center; vertical-align:middle; }
+.rtable thead th { font-family:var(--sc); font-weight:normal; font-size:14px; line-height:1.1; border-bottom:1.5px solid #8a6d3b; }
+.rtable th.who { text-align:left; font-family:var(--sc); font-weight:normal; font-size:16px; white-space:nowrap; }
+.rtable th.who > * { vertical-align:middle; }
+.rtable th small, .kv th small { display:block; font-family:var(--body); font-style:italic; font-size:12px; opacity:.7; white-space:normal; max-width:190px; }
+.rtable th.who span small { max-width:150px; }
+.rtable .dcol { background:rgba(255,250,235,.5); }
+.rtable td.range { font-family:var(--sc); font-size:15px; white-space:nowrap; }
+.kv { width:100%; } .kv th { text-align:left; font-family:var(--sc); font-weight:normal; font-size:15px; } .kv td { text-align:right; }
+.uicon { width:56px; height:44px; margin-right:8px; }
+.ticon { width:48px; height:52px; margin-right:8px; }
+.num { display:inline-flex; align-items:center; border:1px solid #8a6d3b; border-radius:5px; background:#fffaf0; overflow:hidden; }
+.num input { width:38px; border:none; background:transparent; text-align:center; font-family:'Palatino Linotype', Palatino, Georgia, serif; font-weight:bold; font-size:16px; font-variant-numeric:lining-nums; color:var(--ink); padding:3px 0;
+             -moz-appearance:textfield; }
+.num input::-webkit-inner-spin-button, .num input::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+.num button { border:none; border-radius:0; padding:2px 7px; font-size:15px; background:linear-gradient(#f3e6c2,#dcc58e); }
+.num.pos input { color:#2c6a2c; } .num.neg input { color:#8a2420; }
+.num.chg, .chk.chg span { box-shadow:0 0 0 2.5px #e0a21a; }
+.num.chg { background:#fff2c4; }
+.chk { display:inline-flex; cursor:pointer; } .chk input { display:none; }
+.chk span { width:26px; height:26px; border:1px solid #8a6d3b; border-radius:5px; background:#fffaf0; display:inline-flex; align-items:center; justify-content:center; font-size:18px; }
+.chk input:checked + span::after { content:'✓'; color:#2c6a2c; font-weight:bold; }
+.faces { display:flex; flex-wrap:wrap; gap:10px; }
+.face { display:flex; flex-direction:column; align-items:center; gap:4px; width:92px; font-size:13px; text-align:center; }
+.face .die { animation:none; }
+.calc { font-size:14px; margin:10px 0 0; }
+/* Riktningsdiagrammet */
+.fwrap { display:flex; gap:16px; flex-wrap:wrap; align-items:center; }
+.fwrap > .tscroll { flex:1 1 420px; }
+.fdiag { width:230px; height:auto; flex:none; }
+.fz { stroke:#6b5530; stroke-width:1.5; } .fc { fill:#e8dcb8; stroke:#6b5530; stroke-width:1.5; }
+.fz.s0, .sw.s0 { fill:#dfe6c8; background:#dfe6c8; } .fz.s1, .sw.s1 { fill:#f1d98a; background:#f1d98a; }
+.fz.s2, .sw.s2 { fill:#eba45c; background:#eba45c; } .fz.s3, .sw.s3 { fill:#d4573f; background:#d4573f; }
+.fzl { font-family:var(--sc); font-size:12px; text-anchor:middle; fill:#2b2116; }
+.fzv { font-family:var(--sc); font-size:17px; font-weight:bold; text-anchor:middle; fill:#2b2116; }
+.fu { fill:#2f4f9a; stroke:#d7e0f7; } .fx { stroke:#fff; stroke-width:2; } .fa { fill:#ffd95a; stroke:#1c2f66; stroke-width:1.5; }
+.sw { display:inline-block; width:12px; height:12px; border-radius:3px; border:1px solid #6b5530; margin-right:5px; vertical-align:-1px; }
+.aimt { margin-top:10px; }
+@media (max-width: 760px) {
+  #viewSwitch button { min-width:0; flex:1; font-size:15px; padding:8px 6px; }
+  #viewSwitch { padding:6px 6px 0; }
+  #rulesView { padding:0 6px 20px; margin-top:8px; }
+  .rtitle h2 { font-size:38px; }
+  .rcard { padding:10px; }
+  .rgrid { grid-template-columns:1fr; }
+  .fdiag { width:190px; margin:0 auto; }
+}

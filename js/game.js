@@ -29,23 +29,33 @@ const FONT_B = "'IM Fell English', 'Palatino Linotype', Palatino, serif";
 const FONT_T = "'Pinyon Script', 'IM Fell English', cursive";
 // REAL är null för slumpade kartor, annars data om en verklig plats (se realmap.js)
 let MAP, OBJECTIVES, mapSeed = 1, REAL = null;
+// Alla regelvärden kommer från RULES i js/rules.js och kan ändras medan man spelar (se rules-ui.js)
+const sgn = v => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v);
+// Terrängens beskrivning byggs av regelvärdena, så att den alltid stämmer
+function terDesc(t) {
+  const R = RULES.terrain[t];
+  if (!R) return { '.': 'Inga effekter.', '~': 'Oframkomlig.', B: 'Vägen över floden.' }[t];
+  const parts = [`${sgn(R.mod)} tärning${R.cavMod !== R.mod ? ` (${sgn(R.cavMod)} för kavalleri)` : ''} mot förband här${t === 'H' ? ' om anfallaren inte står på kulle' : ''}.`];
+  if (R.blocksLOS) parts.push(t === 'H' ? 'Bryter sikt för lägre skyttar.' : 'Bryter sikt.');
+  if (R.stopsMove) parts.push('Stoppar rörelse.');
+  if (R.ignoreFlags) parts.push(`Försvararen ignorerar ${R.ignoreFlags} ⚑.`);
+  return parts.join(' ');
+}
 const TER = {
-  '.': { n: 'Öppen mark', d: 'Inga effekter.' },
-  F: { n: 'Skog', d: '−1 tärning mot förband här. Bryter sikt. Stoppar rörelse.' },
-  H: { n: 'Kulle', d: '−1 tärning om anfallaren inte står på kulle. Bryter sikt.' },
-  T: { n: 'By', d: '−1 tärning (−2 för kavalleri). Bryter sikt. Stoppar rörelse.' },
-  '~': { n: 'Flod', d: 'Oframkomlig.' },
-  B: { n: 'Bro', d: 'Vägen över floden.' },
+  '.': { n: 'Öppen mark' }, F: { n: 'Skog' }, H: { n: 'Kulle' }, T: { n: 'By' }, '~': { n: 'Flod' }, B: { n: 'Bro' },
 };
+for (const t in TER) Object.defineProperty(TER[t], 'd', { get: () => terDesc(t) });
 // Förbandstyper: styrka, rörelse, max steg och ändå skjuta (fireMove),
 // vridning i steg om 60° per drag (turn), tärningar per avstånd (index 0 = intilliggande hex)
-const UT = {
-  inf: { n: 'Infanteri', str: 4, move: 2, turn: 1, fireMove: 1, dice: [3, 2] },
-  cav: { n: 'Kavalleri', str: 3, move: 3, turn: 2, fireMove: 3, dice: [3] },
-  art: { n: 'Artilleri', str: 2, move: 1, turn: 1, fireMove: 0, dice: [3, 3, 2, 2, 1] },
-};
-// Tärningens sex sidor
-const FACES = ['inf', 'inf', 'cav', 'art', 'flag', 'sabre'];
+// Räckvidden är sista avståndet med minst en tärning (nollor på slutet räknas inte)
+const trimDice = d => { const out = d.map(n => Math.max(0, Math.round(n) || 0)); while (out.length && !out[out.length - 1]) out.pop(); return out; };
+const UNIT_NAMES = { inf: 'Infanteri', cav: 'Kavalleri', art: 'Artilleri' };
+const UT = {};
+for (const t in UNIT_NAMES) Object.defineProperty(UT, t, { get: () => ({ n: UNIT_NAMES[t], ...RULES.units[t], dice: trimDice(RULES.units[t].dice) }) });
+// Tärningens sidor, byggda av antalet per symbol i RULES.faces
+let FACES;
+function buildFaces() { FACES = Object.entries(RULES.faces).flatMap(([f, n]) => Array(Math.max(0, n)).fill(f)); if (!FACES.length) FACES = ['flag']; }
+buildFaces();
 const FACE_LABEL = { inf: 'Inf', cav: 'Kav', art: 'Art', flag: '⚑', sabre: '⚔' };
 // De sex grannriktningarna i axiala koordinater
 const DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
@@ -84,8 +94,8 @@ function cubeRound(q, r, s) {
 const hexLevel = (c, r) => ter(c, r) === 'H' ? 1 : 0;
 function blocksLOS(c, r, level) {
   const t = ter(c, r);
-  if (t === 'F' || t === 'T') return true;
-  return (t === 'H' || !!unitAt(c, r)) && hexLevel(c, r) > level;
+  if ((t === 'F' || t === 'T') && RULES.terrain[t].blocksLOS) return true;
+  return ((t === 'H' && RULES.terrain.H.blocksLOS) || !!unitAt(c, r)) && hexLevel(c, r) > level;
 }
 // Siktlinje: stega längs linjen mellan hexarna och kolla att inget skymmer.
 // Den lilla förskjutningen (1e-6) avgör åt vilket håll linjen lutar när den går exakt längs en kant.
@@ -205,7 +215,7 @@ const unitAt = (c, r) => units.find(u => u.c === c && u.r === r && u.str > 0);
 const enemiesOf = side => units.filter(u => u.side !== side && u.str > 0);
 const adjEnemy = (c, r, side) => neighbors(c, r).some(([nc, nr]) => { const u = unitAt(nc, nr); return u && u.side !== side; });
 const nameOf = u => (u.side === 'P' ? 'Blått ' : 'Rött ') + UT[u.type].n.toLowerCase();
-const hitP = type => (type === 'inf' ? 3 : 2) / 6;
+const hitP = type => FACES.filter(f => f === type || f === 'sabre').length / FACES.length;
 const inZone = (side, c, r) => ZONE[side].includes(r) && ter(c, r) !== '~';
 
 // Vid start vänder sig förbanden mot fienden, snett in mot mitten
@@ -248,8 +258,7 @@ function init(real) {
   hover = null;
   applySize();
   // Order och segergräns följer arméns storlek (10 förband ger 4 order och 6 medaljer)
-  ORDERS = Math.max(2, Math.min(12, Math.round(armySize() * 0.4)));
-  WIN = Math.max(objectiveCount(COLS) + 1, Math.min(20, Math.round(armySize() * 0.6)));
+  setOrdersAndWin();
   if (REAL) { MAP = REAL.map.slice(); OBJECTIVES = REAL.objectives.map(o => o.slice()); mapSeed = REAL.seed; } else genMap();
   buildTerrain();
   document.querySelector('.sub').textContent = (REAL ? REAL.name : 'Ett fältslag anno 1809') + ' – du för de blå mot AI:ns röda';
@@ -263,9 +272,24 @@ function init(real) {
   if (REAL) log(`${REAL.name}! Slagfältet bygger på verklig karta och höjddata.`, 'sys');
   log('Nytt slagfält! Ställ upp dina trupper i det blå området och tryck "Starta slaget".', 'sys');
   if (hc) log(`Terrängen gynnar ${edge > 0 ? 'dig, så du' : 'AI:n, så den'} får ${hc} förband färre.`, 'sys');
+  phase = 'deploy';
+  updateUI(); updateInfo();
+}
+
+// Order per drag och segergräns följer arméns storlek (RULES.battle anger värdet vid 10 förband)
+function setOrdersAndWin() {
+  ORDERS = Math.max(1, Math.min(20, Math.round(armySize() * RULES.battle.ordersPer10 / 10)));
+  WIN = Math.max(objectiveCount(COLS) + 1, Math.min(30, Math.round(armySize() * RULES.battle.winPer10 / 10)));
   document.querySelectorAll('.nOrders').forEach(e => e.textContent = ORDERS);
   document.querySelectorAll('.nWin').forEach(e => e.textContent = WIN);
-  phase = 'deploy';
+}
+// Anropas av regelvyn när ett värde ändrats: slaget som pågår följer de nya reglerna direkt
+function rulesChanged(what) {
+  buildFaces();
+  for (const u of units) u.str = Math.min(u.str, RULES.units[u.type].str);
+  if (what === 'battle' || what === 'all') { const before = ORDERS; setOrdersAndWin(); if (phase === 'player') ordersLeft = Math.max(0, ordersLeft + ORDERS - before); }
+  if (sel && phase === 'player') select(sel);
+  if (what === 'terrain' || what === 'all') buildTerrain();
   updateUI(); updateInfo();
 }
 
@@ -297,7 +321,7 @@ function reachable(u) {
         if (res.has(k)) continue;
         const t = ter(nc, nr);
         if (t === '~' || unitAt(nc, nr)) continue;
-        const stop = t === 'F' || t === 'T' || adjEnemy(nc, nr, u.side);
+        const stop = !!(RULES.terrain[t] && RULES.terrain[t].stopsMove) || adjEnemy(nc, nr, u.side);
         res.set(k, { d, prev: key(c, r), c: nc, r: nr, stop });
         nf.push([nc, nr]);
       }
@@ -323,15 +347,14 @@ function targetsFrom(u, c, r) {
   if (adj.length) return adj;
   const rng = UT[u.type].dice.length;
   const level = fireLevel(u, c, r);
-  return en.filter(e => { const d = hexDist(c, r, e.c, e.r); return d <= rng && hasLOS(c, r, e.c, e.r, level); });
+  const dice = UT[u.type].dice;
+  return en.filter(e => { const d = hexDist(c, r, e.c, e.r); return d <= rng && dice[d - 1] > 0 && hasLOS(c, r, e.c, e.r, level); });
 }
 // Tärningsavdrag beroende på målets terräng
 function terrainMod(attType, ac, ar, dc, dr) {
-  const t = ter(dc, dr);
-  if (t === 'F') return -1;
-  if (t === 'T') return attType === 'cav' ? -2 : -1;
-  if (t === 'H' && ter(ac, ar) !== 'H') return -1;
-  return 0;
+  const t = ter(dc, dr), R = RULES.terrain[t];
+  if (!R || (t === 'H' && ter(ac, ar) === 'H')) return 0;
+  return attType === 'cav' ? R.cavMod : R.mod;
 }
 // Riktning: face är ett index i DIRS, 60° mellan varje. Skärmvinkeln är −60° · face.
 const faceAngle = f => -60 * f;
@@ -345,23 +368,29 @@ function offAngle(face, c1, r1, c2, r2) {
   const d = Math.abs(Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI - faceAngle(face)) % 360;
   return d > 180 ? 360 - d : d;
 }
-// Anfallaren: rakt fram +1, snett −1, bakåt −2 tärningar
-function aimMod(face, ac, ar, dc, dr) { const o = offAngle(face, ac, ar, dc, dr); return o < 31 ? 1 : o < 91 ? -1 : -2; }
-// Försvararen: träffad i flanken +1, i ryggen +2 tärningar
-function flankMod(face, dc, dr, ac, ar) { const o = offAngle(face, dc, dr, ac, ar); return o < 91 ? 0 : o < 151 ? 1 : 2; }
-const AIM_TXT = { 1: 'rakt framifrån +1', '-1': 'vinklad −1', '-2': 'bakvänd −2' };
-const FLANK_TXT = ['', 'i flanken +1', 'i ryggen +2'];
+// Anfallaren: rakt fram, vinklad eller bakvänd (RULES.aim)
+const AIM_KEYS = ['straight', 'angled', 'back'], AIM_NAME = ['rakt mot målet', 'vinklad', 'bakvänd'];
+function aimIdx(face, ac, ar, dc, dr) { const o = offAngle(face, ac, ar, dc, dr); return o < 31 ? 0 : o < 91 ? 1 : 2; }
+function aimMod(face, ac, ar, dc, dr) { return RULES.aim[AIM_KEYS[aimIdx(face, ac, ar, dc, dr)]]; }
+// Försvararen: var träffas den? 0 = framifrån, 1 = främre flank, 2 = bakre flank, 3 = ryggen.
+// Tärningsbonusen beror på anfallarens typ (RULES.flank).
+const SIDE_NAME = ['framifrån', 'i främre flanken', 'i bakre flanken', 'i ryggen'];
+function flankSide(face, dc, dr, ac, ar) { const o = offAngle(face, dc, dr, ac, ar); return o < 31 ? 0 : o < 91 ? 1 : o < 151 ? 2 : 3; }
+const flankBonus = (attType, side) => RULES.flank[attType][side] || 0;
+function flankMod(attType, face, dc, dr, ac, ar) { return flankBonus(attType, flankSide(face, dc, dr, ac, ar)); }
+const aimTxt = (face, ac, ar, dc, dr) => `${AIM_NAME[aimIdx(face, ac, ar, dc, dr)]} ${sgn(aimMod(face, ac, ar, dc, dr))}`;
+const flankTxt = (attType, face, dc, dr, ac, ar) => { const s2 = flankSide(face, dc, dr, ac, ar); return `målet träffas ${SIDE_NAME[s2]} ${sgn(flankBonus(attType, s2))}`; };
 // Kortaste vridningen mellan två riktningar, −2 till 3 steg
 const turnDiff = (from, to) => { const d = (to - from + 6) % 6; return d > 3 ? d - 6 : d; };
 function canTurnTo(u, f) { return phase === 'deploy' || Math.abs(turnDiff(u.face0, f)) <= UT[u.type].turn; }
 function diceFor(a, ac, ar, d) {
   const n = UT[a.type].dice[hexDist(ac, ar, d.c, d.r) - 1] || 0;
   if (!n) return 0;
-  return Math.max(1, n + terrainMod(a.type, ac, ar, d.c, d.r) + aimMod(a.face, ac, ar, d.c, d.r) + flankMod(d.face, d.c, d.r, ac, ar));
+  return Math.max(RULES.combat.minDice, n + terrainMod(a.type, ac, ar, d.c, d.r) + aimMod(a.face, ac, ar, d.c, d.r) + flankMod(a.type, d.face, d.c, d.r, ac, ar));
 }
 // Intilliggande egna förband (max 2 räknas) gör att förbandet lättare står emot ⚑
 const supportOf = u => Math.min(2, neighbors(u.c, u.r).filter(([c, r]) => { const f = unitAt(c, r); return f && f !== u && f.side === u.side; }).length);
-const HOLD_P = [0, 1 / 3, 2 / 3];
+const holdP = n => n >= 2 ? RULES.support.two / 100 : n === 1 ? RULES.support.one / 100 : 0;
 // Reträtt går mot den egna kanten, helst till en hex som inte gränsar till fiender
 function retreatHex(u) {
   const dr = u.side === 'P' ? 1 : -1;
@@ -428,26 +457,25 @@ async function attack(a, d) {
   const rolls = Array.from({ length: n }, () => FACES[Math.floor(Math.random() * 6)]);
   const hits = rolls.filter(f => f === d.type || f === 'sabre').length;
   let flags = rolls.filter(f => f === 'flag').length;
-  const A = center(a.c, a.r), D = center(d.c, d.r);
-  fx.push({ type: melee ? 'clash' : 'shot', x1: A.x, y1: A.y, x2: D.x, y2: D.y, t0: performance.now() });
+  await attackAnimation(a, d, melee, hits);
   showDice(a, d, rolls);
-  await sleep(650);
-  const fl = flankMod(d.face, d.c, d.r, a.c, a.r);
-  if (fl) pop(d.c, d.r, fl === 2 ? 'I ryggen!' : 'I flanken!', '#ffb347', -30);
-  log(`${nameOf(a)} → ${nameOf(d).toLowerCase()}${fl ? ' ' + FLANK_TXT[fl].slice(0, -3) : ''}: ${n} tärn., ${hits} träff${flags ? `, ${flags}⚑` : ''}`, a.side);
+  await sleep(350);
+  const fs = flankSide(d.face, d.c, d.r, a.c, a.r);
+  if (fs) pop(d.c, d.r, ['', 'I flanken!', 'Bakifrån i flanken!', 'I ryggen!'][fs], '#ffb347', -30);
+  log(`${nameOf(a)} → ${nameOf(d).toLowerCase()}${fs ? ' ' + SIDE_NAME[fs] : ''}: ${n} tärn., ${hits} träff${flags ? `, ${flags}⚑` : ''}`, a.side);
   if (hits > 0) { d.str -= hits; pop(d.c, d.r, '−' + hits, '#ff5a3c'); }
   else if (!flags) pop(d.c, d.r, 'Miss', '#f4f0e0');
   const oc = d.c, or = d.r;
   let gone = false, retreated = false;
   if (d.str <= 0) { await eliminate(d, a.side); gone = true; }
   else if (flags > 0) {
-    const t = ter(d.c, d.r);
-    if (t === 'F' || t === 'T') { flags--; log(`${nameOf(d)} håller ställningen (ignorerar ⚑)`, d.side); }
+    const ign = Math.min(flags, (RULES.terrain[ter(d.c, d.r)] || {}).ignoreFlags || 0);
+    if (ign) { flags -= ign; log(`${nameOf(d)} håller ställningen (ignorerar ${ign} ⚑)`, d.side); }
     // Stöd från grannar: varje ⚑ ignoreras med 1/3 (en granne) eller 2/3 (två eller fler) chans
     const sup = supportOf(d);
     if (sup && flags > 0) {
       let held = 0;
-      for (let i = 0; i < flags; i++) if (Math.random() < HOLD_P[sup]) held++;
+      for (let i = 0; i < flags; i++) if (Math.random() < holdP(sup)) held++;
       if (held) {
         flags -= held;
         pop(d.c, d.r, 'Står fast!', '#cfe0ff', -30);
@@ -467,10 +495,37 @@ async function attack(a, d) {
   }
   updateUI();
   if (checkWin()) return;
-  if (melee && a.type === 'cav' && (gone || retreated) && !unitAt(oc, or)) {
+  if (RULES.combat.cavAdvance && melee && a.type === 'cav' && (gone || retreated) && !unitAt(oc, or)) {
     await sleep(200); await animateMove(a, [[oc, or]]);
     log(`${nameOf(a)} rycker fram`, a.side); updateUI(); checkWin();
   }
+}
+
+// Anfallet i tre steg: siktpil, skott (eller stöt i närstrid) och eld på målet.
+// AI:ns siktpil visas längre så att spelaren hinner se vem som anfaller vem.
+async function attackAnimation(a, d, melee, hits) {
+  const A = center(a.c, a.r), D = center(d.c, d.r), now = () => performance.now();
+  const base = { x1: A.x, y1: A.y, x2: D.x, y2: D.y, side: a.side };
+  fx.push({ ...base, type: 'aim', t0: now(), life: a.side === 'A' ? 1.5 : 1.1 });
+  await sleep(a.side === 'A' ? 750 : 400);
+  if (melee) {
+    // Anfallaren gör en stöt mot målet och drar sig tillbaka
+    const mid = { x: A.x + (D.x - A.x) * 0.42, y: A.y + (D.y - A.y) * 0.42 };
+    await tween(a, A, mid, 150);
+    fx.push({ ...base, type: 'clash', t0: now() });
+    fx.push({ type: 'fire', x: D.x, y: D.y, t0: now(), big: hits > 0, seed: Math.random() * 1e6 });
+    d.shake = now();
+    await tween(a, mid, A, 180);
+    a.ax = a.ay = null;
+  } else {
+    const dur = a.type === 'art' ? 420 : 280;
+    fx.push({ ...base, type: 'flash', t0: now(), art: a.type === 'art' });
+    fx.push({ ...base, type: 'ball', t0: now(), dur: dur / 1000, art: a.type === 'art' });
+    await sleep(dur);
+    fx.push({ type: 'fire', x: D.x, y: D.y, t0: now(), big: a.type === 'art' || hits > 0, seed: Math.random() * 1e6 });
+    d.shake = now();
+  }
+  await sleep(150);
 }
 
 // Mjuk förflyttning (ease-in-out). ax/ay används vid ritning medan animationen pågår.
@@ -643,7 +698,7 @@ function faceValue(u, c, r, face, en) {
   for (const e of en) {
     const d = hexDist(c, r, e.c, e.r);
     if (d > 6) continue;
-    v += (aimMod(face, c, r, e.c, e.r) * 0.12 - flankMod(face, c, r, e.c, e.r) * hitP(u.type) * 0.5) / Math.max(1, d - 1);
+    v += (aimMod(face, c, r, e.c, e.r) * 0.12 - flankMod(e.type, face, c, r, e.c, e.r) * hitP(u.type) * 0.5) / Math.max(1, d - 1);
   }
   return v;
 }
@@ -791,7 +846,7 @@ function updateInfo() {
     const T = UT[u.type];
     h += `<br><b>${nameOf(u)}</b> – styrka ${u.str}/${T.str}, rörelse ${T.move}, räckvidd ${T.dice.length}`;
     const sup = supportOf(u);
-    if (sup) h += `<br><span style="opacity:.85">Stöd från ${sup === 1 ? 'en granne' : 'två grannar'}: ${Math.round(HOLD_P[sup] * 100)}% chans att stå emot varje ⚑</span>`;
+    if (sup) h += `<br><span style="opacity:.85">Stöd från ${sup === 1 ? 'en granne' : 'två grannar'}: ${Math.round(holdP(sup) * 100)}% chans att stå emot varje ⚑</span>`;
     if (u.type === 'art') h += `<br><span style="opacity:.85">Skjuter över ${hexLevel(c, r) ? 'alla trupper och kullar' : 'trupper på låg mark, men inte över kullar'}.</span>`;
   }
   if (REAL) h += realInfo(c, r);
@@ -801,7 +856,7 @@ function updateInfo() {
   }
   if (phase === 'player' && sel && u && selTargets.includes(u)) {
     const n = diceFor(sel, sel.c, sel.r, u);
-    h += `<br><span style="color:#8a2420"><b>Anfall: ${n} tärningar</b>, ${Math.round(hitP(u.type) * 100)}% träff/tärning (≈${(n * hitP(u.type)).toFixed(1)} träffar)<br>${[AIM_TXT[aimMod(sel.face, sel.c, sel.r, c, r)], FLANK_TXT[flankMod(u.face, c, r, sel.c, sel.r)]].filter(Boolean).join(', ')}</span>`;
+    h += `<br><span style="color:#8a2420"><b>Anfall: ${n} tärningar</b>, ${Math.round(hitP(u.type) * 100)}% träff/tärning (≈${(n * hitP(u.type)).toFixed(1)} träffar)<br>Anfallaren ${aimTxt(sel.face, sel.c, sel.r, c, r)}, ${flankTxt(sel.type, u.face, c, r, sel.c, sel.r)}</span>`;
   } else if (phase === 'player' && sel && selMoves && selMoves.has(key(c, r)) && !u) {
     const d = selMoves.get(key(c, r)).d;
     h += `<br>Flytta hit (${d} steg)${d > UT[sel.type].fireMove ? ' – kan inte skjuta efteråt' : ''}`;
@@ -810,7 +865,10 @@ function updateInfo() {
 }
 
 // ---------- Rendering ----------
-const canvas = document.getElementById('board'), ctx = canvas.getContext('2d');
+const canvas = document.getElementById('board');
+// ctx byts tillfälligt ut när regelvyn ritar ikoner med samma funktioner (withCtx)
+let ctx = canvas.getContext('2d');
+function withCtx(g, fn) { const old = ctx; ctx = g; try { fn(); } finally { ctx = old; } }
 // Rita i högre upplösning på retinaskärmar
 const dpr = Math.min(2, window.devicePixelRatio || 1);
 // Terrängen ändras inte under ett slag, så den ritas en gång till en egen canvas
@@ -846,60 +904,64 @@ function drawHouse(g, x, y, w, h, roof) {
   g.fillStyle = roof; g.beginPath(); g.moveTo(x - w / 2 - 2, y - h / 2); g.lineTo(x, y - h / 2 - h * 0.7); g.lineTo(x + w / 2 + 2, y - h / 2); g.closePath(); g.fill(); g.stroke();
   g.fillStyle = '#5b4632'; g.fillRect(x - 1.5, y + h / 2 - 4, 3, 4);
 }
+// En hexagon med terräng. c, r används bara för att vrida broar (−1 = fristående ikon).
+function drawTile(g, x, y, t, R, c = -1, r = -1) {
+  const base = { '.': '#bcc58a', F: '#a2b26c', H: '#cfb67e', T: '#c6c491', '~': '#6b9ec4', B: '#6b9ec4' };
+  g.save(); hexPath(g, x, y, S); g.fillStyle = base[t]; g.fill(); g.clip();
+  if (t !== '~' && t !== 'B') {
+    g.strokeStyle = 'rgba(70,90,40,.25)'; g.lineWidth = 1;
+    for (let i = 0; i < 14; i++) { const px = x + (R() - .5) * W, py = y + (R() - .5) * S * 1.8; g.beginPath(); g.moveTo(px, py); g.lineTo(px + 1.5, py - 3); g.stroke(); }
+  }
+  if (t === 'F') {
+    const spots = [[-14, -16], [6, -20], [18, -4], [-20, 2], [-4, -2], [12, 14], [-12, 16], [2, 22]];
+    for (const [dx, dy] of spots) drawTree(g, x + dx + (R() - .5) * 4, y + dy + (R() - .5) * 4, 7 + R() * 2);
+  }
+  if (t === 'H') {
+    for (let i = 0; i < 3; i++) {
+      g.fillStyle = ['#bfa16a', '#d2b985', '#e3cfa0'][i];
+      g.beginPath(); g.ellipse(x, y + 4 - i * 4, 30 - i * 9, 22 - i * 7, 0, 0, 7); g.fill();
+    }
+    g.strokeStyle = 'rgba(90,60,30,.35)'; g.lineWidth = 1;
+    for (let i = 0; i < 3; i++) { g.beginPath(); g.ellipse(x, y + 4 - i * 4, 30 - i * 9, 22 - i * 7, 0, 0, 7); g.stroke(); }
+  }
+  if (t === 'T') {
+    g.fillStyle = '#b5a77a'; g.fillRect(x - W / 2, y - 3, W, 6);
+    drawHouse(g, x - 14, y - 10, 12, 9, '#9c3b2a');
+    drawHouse(g, x + 12, y - 12, 11, 8, '#7d4a2c');
+    drawHouse(g, x - 6, y + 14, 13, 9, '#9c3b2a');
+    drawHouse(g, x + 15, y + 12, 10, 8, '#6d5a44');
+    g.fillStyle = '#ddd0b0'; g.fillRect(x - 2, y - 26, 6, 14); g.strokeStyle = '#5b4632'; g.strokeRect(x - 2, y - 26, 6, 14);
+    g.fillStyle = '#4c4a55'; g.beginPath(); g.moveTo(x - 3, y - 26); g.lineTo(x + 1, y - 34); g.lineTo(x + 5, y - 26); g.fill();
+  }
+  if (t === '~' || t === 'B') {
+    g.strokeStyle = 'rgba(230,245,255,.55)'; g.lineWidth = 1.4;
+    for (let i = -2; i <= 2; i++) {
+      g.beginPath();
+      for (let dx = -W / 2; dx <= W / 2; dx += 3) { const py = y + i * 11 + Math.sin((x + dx) / 7) * 2; dx === -W / 2 ? g.moveTo(x + dx, py) : g.lineTo(x + dx, py); }
+      g.stroke();
+    }
+  }
+  if (t === 'B') {
+    // Bron ligger på tvären mot floden
+    const wet = [[c - 1, r], [c + 1, r]].some(([a, b]) => inB(a, b) && '~B'.includes(ter(a, b)));
+    if (!wet) { g.translate(x, y); g.rotate(Math.PI / 2); g.translate(-x, -y); }
+    g.fillStyle = '#8a6a43'; g.fillRect(x - 11, y - S, 22, S * 2);
+    g.strokeStyle = '#4e3a22'; g.lineWidth = 1;
+    for (let py = y - S; py < y + S; py += 5) { g.beginPath(); g.moveTo(x - 11, py); g.lineTo(x + 11, py); g.stroke(); }
+    g.lineWidth = 2; g.beginPath(); g.moveTo(x - 12, y - S); g.lineTo(x - 12, y + S); g.moveTo(x + 12, y - S); g.lineTo(x + 12, y + S); g.stroke();
+  }
+  g.restore();
+  hexPath(g, x, y, S); g.strokeStyle = 'rgba(60,45,25,.35)'; g.lineWidth = 1; g.stroke();
+}
 // Ritar all terräng (gräs, skog, kullar, byar, floder, broar) till terrainLayer
 function buildTerrain() {
   const g = terrainLayer.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.fillStyle = '#e8d9b3'; g.fillRect(0, 0, LW, LH);
   const R = rng(mapSeed);
-  const base = { '.': '#bcc58a', F: '#a2b26c', H: '#cfb67e', T: '#c6c491', '~': '#6b9ec4', B: '#6b9ec4' };
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-    const { x, y } = center(c, r), t = ter(c, r);
-    g.save(); hexPath(g, x, y, S); g.fillStyle = base[t]; g.fill(); g.clip();
-    if (t !== '~' && t !== 'B') {
-      g.strokeStyle = 'rgba(70,90,40,.25)'; g.lineWidth = 1;
-      for (let i = 0; i < 14; i++) { const px = x + (R() - .5) * W, py = y + (R() - .5) * S * 1.8; g.beginPath(); g.moveTo(px, py); g.lineTo(px + 1.5, py - 3); g.stroke(); }
-    }
-    if (t === 'F') {
-      const spots = [[-14, -16], [6, -20], [18, -4], [-20, 2], [-4, -2], [12, 14], [-12, 16], [2, 22]];
-      for (const [dx, dy] of spots) drawTree(g, x + dx + (R() - .5) * 4, y + dy + (R() - .5) * 4, 7 + R() * 2);
-    }
-    if (t === 'H') {
-      for (let i = 0; i < 3; i++) {
-        g.fillStyle = ['#bfa16a', '#d2b985', '#e3cfa0'][i];
-        g.beginPath(); g.ellipse(x, y + 4 - i * 4, 30 - i * 9, 22 - i * 7, 0, 0, 7); g.fill();
-      }
-      g.strokeStyle = 'rgba(90,60,30,.35)'; g.lineWidth = 1;
-      for (let i = 0; i < 3; i++) { g.beginPath(); g.ellipse(x, y + 4 - i * 4, 30 - i * 9, 22 - i * 7, 0, 0, 7); g.stroke(); }
-    }
-    if (t === 'T') {
-      g.fillStyle = '#b5a77a'; g.fillRect(x - W / 2, y - 3, W, 6);
-      drawHouse(g, x - 14, y - 10, 12, 9, '#9c3b2a');
-      drawHouse(g, x + 12, y - 12, 11, 8, '#7d4a2c');
-      drawHouse(g, x - 6, y + 14, 13, 9, '#9c3b2a');
-      drawHouse(g, x + 15, y + 12, 10, 8, '#6d5a44');
-      g.fillStyle = '#ddd0b0'; g.fillRect(x - 2, y - 26, 6, 14); g.strokeStyle = '#5b4632'; g.strokeRect(x - 2, y - 26, 6, 14);
-      g.fillStyle = '#4c4a55'; g.beginPath(); g.moveTo(x - 3, y - 26); g.lineTo(x + 1, y - 34); g.lineTo(x + 5, y - 26); g.fill();
-    }
-    if (t === '~' || t === 'B') {
-      g.strokeStyle = 'rgba(230,245,255,.55)'; g.lineWidth = 1.4;
-      for (let i = -2; i <= 2; i++) {
-        g.beginPath();
-        for (let dx = -W / 2; dx <= W / 2; dx += 3) { const py = y + i * 11 + Math.sin((x + dx) / 7) * 2; dx === -W / 2 ? g.moveTo(x + dx, py) : g.lineTo(x + dx, py); }
-        g.stroke();
-      }
-    }
-    if (t === 'B') {
-      // Bron ligger på tvären mot floden
-      const wet = [[c - 1, r], [c + 1, r]].some(([a, b]) => inB(a, b) && '~B'.includes(ter(a, b)));
-      if (!wet) { g.translate(x, y); g.rotate(Math.PI / 2); g.translate(-x, -y); }
-      g.fillStyle = '#8a6a43'; g.fillRect(x - 11, y - S, 22, S * 2);
-      g.strokeStyle = '#4e3a22'; g.lineWidth = 1;
-      for (let py = y - S; py < y + S; py += 5) { g.beginPath(); g.moveTo(x - 11, py); g.lineTo(x + 11, py); g.stroke(); }
-      g.lineWidth = 2; g.beginPath(); g.moveTo(x - 12, y - S); g.lineTo(x - 12, y + S); g.moveTo(x + 12, y - S); g.lineTo(x + 12, y + S); g.stroke();
-    }
-    g.restore();
-    hexPath(g, x, y, S); g.strokeStyle = 'rgba(60,45,25,.35)'; g.lineWidth = 1; g.stroke();
+    const { x, y } = center(c, r);
+    drawTile(g, x, y, ter(c, r), R, c, r);
   }
   if (REAL) drawRealOverlay(g);
   g.strokeStyle = '#8a6d3b'; g.lineWidth = 2; g.strokeRect(3, 3, LW - 6, LH - 6);
@@ -1074,6 +1136,9 @@ function render(now) {
   // Förband
   for (const u of units) {
     const p = u.ax !== null ? { x: u.ax, y: u.ay } : center(u.c, u.r);
+    // Träffat förband skakar en kort stund
+    const st = u.shake ? (now - u.shake) / 1000 : 9;
+    if (st < 0.5) { p.x += Math.sin(st * 55) * 4 * (1 - st / 0.5); p.y += Math.cos(st * 41) * 1.5 * (1 - st / 0.5); }
     if (u === sel) {
       hexPath(ctx, center(u.c, u.r).x, center(u.c, u.r).y, S - 3);
       ctx.strokeStyle = '#f2c84b'; ctx.lineWidth = 3.5; ctx.stroke();
@@ -1101,9 +1166,10 @@ function render(now) {
     }
   }
   // Effekter: skott, närstrid, explosioner och flytande text
-  fx = fx.filter(f => now - f.t0 < 1600);
+  fx = fx.filter(f => now - f.t0 < (f.life || 1.6) * 1000);
   for (const f of fx) {
     const t = (now - f.t0) / 1000;
+    drawFx(f, t);
     if (f.type === 'shot' && t < 0.5) {
       ctx.strokeStyle = `rgba(255,220,120,${1 - t * 2})`; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.moveTo(f.x1, f.y1); ctx.lineTo(f.x2, f.y2); ctx.stroke();
@@ -1113,8 +1179,8 @@ function render(now) {
       }
     }
     if (f.type === 'clash' && t < 0.6) {
-      const mx = (f.x1 + f.x2) / 2, my = (f.y1 + f.y2) / 2;
-      ctx.strokeStyle = `rgba(255,240,200,${1 - t / 0.6})`; ctx.lineWidth = 3;
+      const mx = f.x1 + (f.x2 - f.x1) * 0.7, my = f.y1 + (f.y2 - f.y1) * 0.7;
+      ctx.strokeStyle = `rgba(255,240,200,${1 - t / 0.6})`; ctx.lineWidth = 3.5;
       for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + t * 4; ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(mx + Math.cos(a) * 20 * (0.5 + t), my + Math.sin(a) * 20 * (0.5 + t)); ctx.stroke(); }
     }
     if (f.type === 'boom' && t < 1) {
@@ -1130,6 +1196,75 @@ function render(now) {
     }
   }
   requestAnimationFrame(render);
+}
+
+// Effekter för anfallsanimationen (se attackAnimation)
+function drawFx(f, t) {
+  const dx = (f.x2 || 0) - (f.x1 || 0), dy = (f.y2 || 0) - (f.y1 || 0), ang = Math.atan2(dy, dx);
+  if (f.type === 'aim') {
+    // Pil som växer fram från anfallaren och en pulserande ring runt målet
+    const p = Math.min(1, t / 0.35), fade = t > f.life - 0.3 ? Math.max(0, (f.life - t) / 0.3) : 1;
+    const col = f.side === 'A' ? '200,30,20' : '40,80,190';
+    const tx = f.x1 + dx * p * 0.86, ty = f.y1 + dy * p * 0.86;
+    ctx.save(); ctx.globalAlpha = fade; ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(255,250,235,.9)'; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(f.x1, f.y1); ctx.lineTo(tx, ty); ctx.stroke();
+    ctx.strokeStyle = `rgb(${col})`; ctx.lineWidth = 4.5; ctx.setLineDash([12, 6]); ctx.lineDashOffset = -t * 60;
+    ctx.beginPath(); ctx.moveTo(f.x1, f.y1); ctx.lineTo(tx, ty); ctx.stroke(); ctx.setLineDash([]);
+    ctx.translate(tx, ty); ctx.rotate(ang); ctx.fillStyle = `rgb(${col})`; ctx.strokeStyle = 'rgba(255,250,235,.95)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-8, -9); ctx.lineTo(-8, 9); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (p >= 1) { ctx.strokeStyle = `rgba(${col},${0.5 + 0.5 * Math.sin(t * 14)})`; ctx.lineWidth = 3.5; hexPath(ctx, f.x2, f.y2, S - 2 + Math.sin(t * 14) * 2); ctx.stroke(); }
+    ctx.restore();
+  }
+  if (f.type === 'flash' && t < 1.3) {
+    // Mynningseld en bit ut från anfallaren, sedan krutrök som stiger
+    const mx = f.x1 + Math.cos(ang) * 24, my = f.y1 + Math.sin(ang) * 24;
+    if (t < 0.22) {
+      const R = (f.art ? 26 : 16) * (1 - t / 0.22 * 0.4);
+      const g = ctx.createRadialGradient(mx, my, 1, mx, my, R); g.addColorStop(0, 'rgba(255,255,230,1)'); g.addColorStop(0.4, 'rgba(255,200,60,.95)'); g.addColorStop(1, 'rgba(255,90,0,0)');
+      ctx.fillStyle = g; ctx.beginPath();
+      for (let i = 0; i < 16; i++) { const a = ang + i * Math.PI / 8, rr = i % 2 ? R * 0.45 : R; i ? ctx.lineTo(mx + Math.cos(a) * rr, my + Math.sin(a) * rr) : ctx.moveTo(mx + Math.cos(a) * rr, my + Math.sin(a) * rr); }
+      ctx.closePath(); ctx.fill();
+    }
+    for (let i = 0; i < (f.art ? 7 : 5); i++) {
+      const a = ang + (i - 3) * 0.35, d = 8 + t * (f.art ? 40 : 26) * (0.6 + (i % 3) * 0.25);
+      ctx.fillStyle = `rgba(230,228,220,${Math.max(0, 0.75 - t * 0.6)})`;
+      ctx.beginPath(); ctx.arc(mx + Math.cos(a) * d, my + Math.sin(a) * d - t * 18, (f.art ? 9 : 6) + t * 14, 0, 7); ctx.fill();
+    }
+  }
+  if (f.type === 'ball' && t < f.dur) {
+    // Kanonkula i en båge, eller några musketkulor i rak linje
+    const p = t / f.dur;
+    if (f.art) {
+      const x = f.x1 + dx * p, y = f.y1 + dy * p - Math.sin(p * Math.PI) * Math.min(60, Math.hypot(dx, dy) * 0.25);
+      ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(f.x1 + dx * p, f.y1 + dy * p + 6, 5, 2.5, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#1d1d1d'; ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,170,60,.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - dx * 0.06, y - dy * 0.06 + 3); ctx.stroke();
+    } else {
+      for (let i = -1; i <= 1; i++) {
+        const q = Math.max(0, Math.min(1, p - Math.abs(i) * 0.12)), ox = -Math.sin(ang) * i * 6, oy = Math.cos(ang) * i * 6;
+        const x = f.x1 + dx * q + ox, y = f.y1 + dy * q + oy;
+        ctx.strokeStyle = 'rgba(255,225,120,.95)'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - Math.cos(ang) * 12, y - Math.sin(ang) * 12); ctx.stroke();
+      }
+    }
+  }
+  if (f.type === 'fire' && t < 1.4) {
+    // Eld och rök på målet. Seedad slump så att lågorna rör sig jämnt mellan bildrutorna.
+    const R = rng(f.seed | 0), n = f.big ? 16 : 9;
+    if (t < 0.35) { ctx.strokeStyle = `rgba(255,230,170,${1 - t / 0.35})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(f.x, f.y, 10 + t * 110, 0, 7); ctx.stroke(); }
+    for (let i = 0; i < n; i++) {
+      const ox = (R() - 0.5) * 40, delay = R() * 0.25, life = 0.6 + R() * 0.5, q = (t - delay) / life;
+      if (q < 0 || q > 1) continue;
+      const x = f.x + ox * (1 + q * 0.5), y = f.y + 8 - q * (30 + R() * 30), rr = (f.big ? 10 : 7) * (1 - q * 0.7) + R() * 3;
+      ctx.fillStyle = q < 0.35 ? `rgba(255,${220 - q * 300},60,${1 - q})` : `rgba(${200 - q * 120},${70 - q * 40},30,${0.9 - q * 0.8})`;
+      ctx.beginPath(); ctx.arc(x, y, rr, 0, 7); ctx.fill();
+    }
+    if (t > 0.3) for (let i = 0; i < 4; i++) {
+      const q = (t - 0.3) / 1.1;
+      ctx.fillStyle = `rgba(70,62,55,${0.45 * (1 - q)})`;
+      ctx.beginPath(); ctx.arc(f.x + (i - 1.5) * 10, f.y - 10 - q * 40 - i * 4, 8 + q * 16, 0, 7); ctx.fill();
+    }
+  }
 }
 
 // Hexen under muspekaren (närmaste mittpunkt inom en radie)

@@ -44,7 +44,11 @@ async function openMapPicker() {
     let start = [51.2535, 12.1405, 14];
     try { const s = JSON.parse(store.get('ornar_loc')); if (Array.isArray(s) && s.length === 3) start = s; } catch (e) {}
     lmap = L.map('lmap').setView([start[0], start[1]], start[2]);
-    const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap-bidragsgivare' }).addTo(lmap);
+    // OpenStreetMaps egna kartrutor kräver att sidan skickar sin adress (Referer). En fil som öppnas
+    // direkt från disken (file://) har ingen, och blockeras. Då används CARTO:s rutor (samma OSM-data).
+    const osm = (location.protocol === 'file:'
+      ? L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd', attribution: '&copy; OpenStreetMap-bidragsgivare &copy; CARTO' })
+      : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap-bidragsgivare' })).addTo(lmap);
     const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Bilder &copy; Esri' });
     L.control.layers({ 'Karta': osm, 'Satellit': sat }).addTo(lmap);
     lmap.on('moveend zoomend', checkFrame);
@@ -100,12 +104,19 @@ $id('mSearch').onsubmit = async e => {
   const q = $id('mQ').value.trim();
   if (!q || !lmap) return;
   setMsg('Söker…');
-  try {
-    const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(q));
-    const j = await r.json();
-    if (!j.length) { setMsg('Hittade ingen plats med det namnet.', true); return; }
-    lmap.setView([+j[0].lat, +j[0].lon], 15);
-  } catch (err) { setMsg('Sökningen misslyckades.', true); }
+  // Nominatim först; går den inte att nå (t.ex. från en lokal fil) används Photon, som bygger på samma data
+  const search = [
+    async () => { const j = await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(q))).json(); return j.length ? [+j[0].lat, +j[0].lon] : null; },
+    async () => { const j = await (await fetch('https://photon.komoot.io/api/?limit=1&q=' + encodeURIComponent(q))).json(); const f = j.features && j.features[0]; return f ? [f.geometry.coordinates[1], f.geometry.coordinates[0]] : null; },
+  ];
+  for (const find of search) {
+    try {
+      const pos = await find();
+      if (!pos) { setMsg('Hittade ingen plats med det namnet.', true); return; }
+      lmap.setView(pos, 15); checkFrame(); return;
+    } catch (err) { /* prova nästa */ }
+  }
+  setMsg('Sökningen misslyckades.', true);
 };
 
 async function buildFromFrame() {
@@ -303,7 +314,7 @@ function interpret(b, els, elev) {
   // I tätorter blir bara de tätast bebyggda hexarna by (högst 30 %), annars blir det inget fältslag
   const towns = [];
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (g[r][c] === 'T') towns.push([c, r]);
-  const maxT = Math.round(ROWS * COLS * 0.3);
+  const maxT = Math.round(ROWS * COLS * RULES.realMap.maxTownPct / 100);
   if (towns.length > maxT) {
     towns.sort((a, b2) => info[key(...b2)].dens - info[key(...a)].dens).slice(maxT)
       .forEach(([c, r]) => { g[r][c] = info[key(c, r)].wood >= 0.25 ? 'F' : '.'; });
@@ -323,7 +334,7 @@ function interpret(b, els, elev) {
         const local = elev[r][c] - mean, rel = (elev[r][c] - lo) / range;
         if (rel >= 0.65 || local >= Math.max(3, range * 0.15)) cand.push({ c, r, v: rel + 2 * local / range });
       }
-      cand.sort((a, b2) => b2.v - a.v).slice(0, Math.round(land.length * 0.18)).forEach(h => { g[h.r][h.c] = 'H'; });
+      cand.sort((a, b2) => b2.v - a.v).slice(0, Math.round(land.length * RULES.realMap.hillPct / 100)).forEach(h => { g[h.r][h.c] = 'H'; });
     }
   }
 
