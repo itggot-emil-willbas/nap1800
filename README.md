@@ -1,11 +1,15 @@
 # Örnar & Kanoner
 
-Ett turordningsbaserat napoleonskt fältslag på hexkarta – du mot en AI – som spelas direkt i webbläsaren.
+Ett turordningsbaserat napoleonskt fältslag på hexkarta – mot datorn eller mot en vän vid samma skärm – som spelas direkt i webbläsaren. Version 0.2.
 
 **Spela:** öppna `index.html` i en webbläsare (ingen installation behövs).
 
 **Utveckla regler:** starta `python3 dev_server.py` och öppna http://localhost:8765. Under **📜 Regelverket** finns alla regelvärden som tabeller. Ändringar gäller direkt i slaget som pågår, och knappen *Spara & pusha till GitHub* skriver `js/rules.js`, committar den och pushar. Servern lyssnar bara lokalt och rör ingen annan fil.
 
+- Startskärm: snabbstart, verklig plats, anpassat slag, åtta historiska slag (Jena, Eylau, Friedland, Waterloo, Austerlitz, Borodino, Wagram, Leipzig) i tre storlekar och en kort genomgång av grunderna
+- Spela mot datorn eller två spelare på samma skärm, och välj arméernas färger
+- Före slaget kan kartan ändras (terräng, vatten, broar, medaljmål) och förband läggas till eller tas bort fritt
+- Skärmytslare: lätt infanteri med låg styrka, lång räckvidd, god rörlighet och extra skydd i skog
 - Ny slumpad, osymmetrisk karta varje slag (skog, kullar, byar, floder med broar). Sidan som gynnas av terrängen får färre trupper
 - Större kartor och valfritt antal infanteri, kavalleri och artilleri
 - Förbanden har en riktning: rak front ger bättre anfall, och målet tar mer skada ju längre bakifrån det träffas (framifrån < främre flank < bakre flank < rygg)
@@ -13,7 +17,7 @@ Ett turordningsbaserat napoleonskt fältslag på hexkarta – du mot en AI – s
 - Eller slåss på en verklig plats: välj ett område på kartan så tolkas vatten, skog, bebyggelse och höjder till ett slagfält, med ort-, vatten- och vägnamn (data från OpenStreetMap och Open-Meteo). Slagfältet kan vridas åt valfritt håll
 - Förband med egna grannar står lättare emot reträtt, och artilleri skjuter över trupper och kullar på samma nivå eller lägre
 - Ställ upp dina trupper innan slaget börjar
-- Infanteri, kavalleri och artilleri med olika rörelse och räckvidd
+- Infanteri, kavalleri, artilleri och skärmytslare med olika rörelse och räckvidd
 - Tärningsstrid med träffar och reträttflaggor
 - Först till 6 medaljer: utslagna fiender + hållna medaljmål
 - Växla mellan militära symboler och bilder på förbanden

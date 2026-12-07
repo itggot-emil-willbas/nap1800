@@ -1,9 +1,10 @@
 "use strict";
+const VERSION = '0.2';
 // ---------- Konstanter ----------
 // Hexagonens radie och bredd i pixlar, samt marginal runt kartan
 const S = 40, SQ3 = Math.sqrt(3), W = SQ3 * S, PAD = 14;
-// Slagets inställningar. Standard är 13 × 9 hexar och 6 infanteri, 2 kavalleri, 2 artilleri.
-const DEFAULT_CFG = { cols: 13, rows: 9, inf: 6, cav: 2, art: 2 };
+// Slagets inställningar. Standard är 13 × 9 hexar och 5 infanteri, 2 kavalleri, 2 artilleri, 1 skärmytslare.
+const DEFAULT_CFG = { cols: 13, rows: 9, inf: 5, cav: 2, art: 2, ski: 1 };
 let CFG = { ...DEFAULT_CFG };
 let COLS, ROWS, LW, LH, ORDERS = 4, WIN = 6;
 // Rader där respektive sida ställer upp sina trupper
@@ -21,7 +22,7 @@ function withCfgSize(fn) {
   setGeometry(CFG.cols, CFG.rows);
   try { return fn(); } finally { setGeometry(c, r); }
 }
-const armySize = () => CFG.inf + CFG.cav + CFG.art;
+const armySize = (c = CFG) => UNIT_KEYS.reduce((n, t) => n + (c[t] || 0), 0);
 const maxArmy = cols => Math.floor(cols * 3 * 0.7);
 const objectiveCount = cols => cols >= 21 ? 5 : 3;
 const FONT_SC = "'IM Fell English SC', 'Palatino Linotype', Palatino, serif";
@@ -49,7 +50,10 @@ for (const t in TER) Object.defineProperty(TER[t], 'd', { get: () => terDesc(t) 
 // vridning i steg om 60° per drag (turn), tärningar per avstånd (index 0 = intilliggande hex)
 // Räckvidden är sista avståndet med minst en tärning (nollor på slutet räknas inte)
 const trimDice = d => { const out = d.map(n => Math.max(0, Math.round(n) || 0)); while (out.length && !out[out.length - 1]) out.pop(); return out; };
-const UNIT_NAMES = { inf: 'Infanteri', cav: 'Kavalleri', art: 'Artilleri' };
+const UNIT_NAMES = { inf: 'Infanteri', cav: 'Kavalleri', art: 'Artilleri', ski: 'Skärmytslare' };
+const UNIT_KEYS = Object.keys(UNIT_NAMES);
+// Vilken tärningssida som träffar en förbandstyp. Skärmytslare är lätt infanteri.
+const hitFace = type => type === 'ski' ? 'inf' : type;
 const UT = {};
 for (const t in UNIT_NAMES) Object.defineProperty(UT, t, { get: () => ({ n: UNIT_NAMES[t], ...RULES.units[t], dice: trimDice(RULES.units[t].dice) }) });
 // Tärningens sidor, byggda av antalet per symbol i RULES.faces
@@ -214,8 +218,41 @@ let usePics = store.get('ornar_pics') === '1';
 const unitAt = (c, r) => units.find(u => u.c === c && u.r === r && u.str > 0);
 const enemiesOf = side => units.filter(u => u.side !== side && u.str > 0);
 const adjEnemy = (c, r, side) => neighbors(c, r).some(([nc, nr]) => { const u = unitAt(nc, nr); return u && u.side !== side; });
-const nameOf = u => (u.side === 'P' ? 'Blått ' : 'Rött ') + UT[u.type].n.toLowerCase();
-const hitP = type => FACES.filter(f => f === type || f === 'sabre').length / FACES.length;
+// "Blått infanteri" men "Blå skärmytslare" (en-ord)
+const nameOf = u => (u.type === 'ski' ? sideCol(u.side).n : sideCol(u.side).adj) + ' ' + UT[u.type].n.toLowerCase();
+
+// ---------- Färger och spelare ----------
+// Arméernas färger kan väljas. hi/lo = toning, edge = kantlinje, ink = symbolfärg, plume = plym på bilderna.
+const PALETTE = {
+  blue: { n: 'Blå', adj: 'Blått', def: 'blå', hi: '#4468b8', lo: '#253f80', main: '#2f4f9a', edge: '#d7e0f7', dark: '#1c2f66', rgb: '47,79,154', plume: '#d63a2e', ink: '#fff', pip: '#ffe7a0' },
+  red: { n: 'Röd', adj: 'Rött', def: 'röda', hi: '#c4473f', lo: '#8a2722', main: '#a8322d', edge: '#f6d6c8', dark: '#661512', rgb: '168,50,45', plume: '#ffffff', ink: '#fff', pip: '#ffe7a0' },
+  green: { n: 'Grön', adj: 'Grönt', def: 'gröna', hi: '#45904f', lo: '#1f5a2a', main: '#2e7038', edge: '#d4ecd6', dark: '#123d1a', rgb: '46,112,56', plume: '#f2d24a', ink: '#fff', pip: '#ffe7a0' },
+  white: { n: 'Vit', adj: 'Vitt', def: 'vita', hi: '#fbf8ee', lo: '#d2cab4', main: '#e3dcc6', edge: '#6b5f45', dark: '#4a4232', rgb: '150,140,110', plume: '#a8322d', ink: '#3b2f1c', pip: '#8a6a14' },
+  black: { n: 'Svart', adj: 'Svart', def: 'svarta', hi: '#55555c', lo: '#1d1d22', main: '#2e2e33', edge: '#d0d0d6', dark: '#000', rgb: '46,46,51', plume: '#e8e0c8', ink: '#fff', pip: '#ffe7a0' },
+  orange: { n: 'Orange', adj: 'Orange', def: 'orange', hi: '#e68f36', lo: '#a3561a', main: '#c46f22', edge: '#fbe1c4', dark: '#5a2f0a', rgb: '196,111,34', plume: '#2f4f9a', ink: '#fff', pip: '#fff3c0' },
+  purple: { n: 'Lila', adj: 'Lila', def: 'lila', hi: '#8a5bb0', lo: '#4f2c70', main: '#6a4190', edge: '#ead8f6', dark: '#2c1342', rgb: '106,65,144', plume: '#f2d24a', ink: '#fff', pip: '#ffe7a0' },
+};
+let COLORS = { P: 'blue', A: 'red' };
+try { const c = JSON.parse(store.get('ornar_colors')); if (c && PALETTE[c.P] && PALETTE[c.A] && c.P !== c.A) COLORS = c; } catch (e) {}
+const sideCol = side => PALETTE[COLORS[side]];
+// Sätter färgerna och CSS-variablerna som sidopanelen, mobilraden och loggen använder
+function setColors(c) {
+  COLORS = c; store.set('ornar_colors', JSON.stringify(c));
+  const root = document.documentElement.style;
+  for (const side of ['P', 'A']) {
+    const k = sideCol(side), x = side.toLowerCase();
+    root.setProperty(`--${x}Hi`, k.hi); root.setProperty(`--${x}Lo`, k.lo); root.setProperty(`--${x}Main`, k.main);
+    root.setProperty(`--${x}Ink`, k.ink); root.setProperty(`--${x}Text`, COLORS[side] === 'white' ? '#6b5f45' : k.main);
+  }
+  if (typeof updateUI === 'function' && units) { updateUI(); updateInfo(); }
+}
+// Två spelare vid samma dator, eller mot datorn. ACTIVE är sidan som just nu styrs av en människa.
+let TWO_PLAYER = false, ACTIVE = 'P';
+const isHuman = side => TWO_PLAYER || side === 'P';
+const armyName = side => `${sideCol(side).def} armén`;
+// Vad sidan kallas i texter: "Du"/"AI:n" mot datorn, annars arméns färg
+const whoName = side => TWO_PLAYER ? armyName(side).replace(/^./, ch => ch.toUpperCase()) : side === 'P' ? 'Du' : 'AI:n';
+const hitP = type => FACES.filter(f => f === hitFace(type) || f === 'sabre').length / FACES.length;
 const inZone = (side, c, r) => ZONE[side].includes(r) && ter(c, r) !== '~';
 
 // Vid start vänder sig förbanden mot fienden, snett in mot mitten
@@ -227,16 +264,19 @@ function mkUnit(side, type, c, r) {
 
 // Automatisk uppställning: infanteri längst fram i mitten, artilleri bakom (gärna på kullar), kavalleri på flankerna.
 // handicap = antal förband som sidan avstår (tas från den talrikaste typen)
-function deploy(side, handicap = 0) {
-  const n = { inf: CFG.inf, cav: CFG.cav, art: CFG.art }, midC = (COLS - 1) / 2;
+function deploy(side, handicap = 0, counts = CFG) {
+  const n = {}, midC = (COLS - 1) / 2;
+  for (const t of UNIT_KEYS) n[t] = counts[t] || 0;
   for (let i = 0; i < handicap; i++) n[Object.keys(n).sort((a, b) => n[b] - n[a])[0]]--;
-  const list = ['inf', 'art', 'cav'].flatMap(t => Array(n[t]).fill(t));
+  const list = ['inf', 'art', 'ski', 'cav'].flatMap(t => Array(Math.max(0, n[t])).fill(t));
   const rows = ZONE[side];
   const front = side === 'P' ? rows[0] : rows[2], mid = rows[1], back = side === 'P' ? rows[2] : rows[0];
   const pref = {
     inf: (c, r) => (r === front ? 0 : r === mid ? 3 : 6) + Math.abs(c - midC) * 0.6 + (ter(c, r) === 'F' || ter(c, r) === 'T' ? -0.8 : 0),
     art: (c, r) => (r === mid ? 0 : r === back ? 1.5 : 3) + Math.abs(c - midC) * 0.4 + (ter(c, r) === 'H' ? -2 : 0) + (ter(c, r) === 'F' ? 2 : 0),
     cav: (c, r) => (r === front ? 2 : 0) + (midC - Math.abs(c - midC)) * 0.6 + (ter(c, r) === 'F' || ter(c, r) === 'T' ? 2 : 0),
+    // Skärmytslare längst fram, gärna i skog
+    ski: (c, r) => (r === front ? 0 : r === mid ? 2.5 : 5) + Math.abs(c - midC) * 0.3 + (ter(c, r) === 'F' ? -1.5 : 0),
   };
   for (const type of list) {
     let best = null, bv = 1e9;
@@ -250,36 +290,50 @@ function deploy(side, handicap = 0) {
 }
 
 // Nytt slag: ny karta, nya trupper och uppställningsfas
-function init(real) {
+// Nytt slag. real = verklig plats (realmap.js), scen = historiskt slag (scenarios.js), annars slumpad karta.
+let SCEN = null, EDIT = null;   // EDIT: kartredigering före slaget (js/editor.js)
+function parseScenario(sc) {
+  const objs = [], map = sc.map.map((row, r) => [...row].map((ch, c) => {
+    if (/[thfo]/.test(ch)) { objs.push([c, r]); return ch === 'o' ? '.' : ch.toUpperCase(); }
+    return ch;
+  }).join(''));
+  return { map, objs };
+}
+function init(real, scen) {
   uid = 0; units = []; kills = { P: 0, A: 0 }; over = false; sel = null; selMoves = null; selTargets = [];
   busy = false; turnNo = 1; fx = []; aiIdle = 0; lastScore = { P: 0, A: 0 };
-  REAL = real || null;
-  if (REAL) setGeometry(REAL.cols, REAL.rows); else setGeometry(CFG.cols, CFG.rows);
+  REAL = real || null; SCEN = scen || null; ACTIVE = 'P'; EDIT = null;
+  if (REAL) setGeometry(REAL.cols, REAL.rows); else if (SCEN) setGeometry(SCEN.cols, SCEN.rows); else setGeometry(CFG.cols, CFG.rows);
   hover = null;
   applySize();
   // Order och segergräns följer arméns storlek (10 förband ger 4 order och 6 medaljer)
-  setOrdersAndWin();
-  if (REAL) { MAP = REAL.map.slice(); OBJECTIVES = REAL.objectives.map(o => o.slice()); mapSeed = REAL.seed; } else genMap();
+  if (REAL) { MAP = REAL.map.slice(); OBJECTIVES = REAL.objectives.map(o => o.slice()); mapSeed = REAL.seed; }
+  else if (SCEN) { const p = parseScenario(SCEN); MAP = p.map; OBJECTIVES = p.objs; mapSeed = SCEN.id.length * 7919; }
+  else genMap();
   buildTerrain();
-  document.querySelector('.sub').textContent = (REAL ? REAL.name : 'Ett fältslag anno 1809') + ' – du för de blå mot AI:ns röda';
-  document.getElementById('ovSame').style.display = REAL ? '' : 'none';
-  const edge = REAL ? 0 : terrainEdge(), hc = handicapFor(edge);
-  deploy('A', edge < 0 ? hc : 0); deploy('P', edge > 0 ? hc : 0);
+  document.getElementById('ovSame').style.display = REAL || SCEN ? '' : 'none';
+  const edge = REAL || SCEN ? 0 : terrainEdge(), hc = handicapFor(edge);
+  if (SCEN) { deploy('A', 0, SCEN.army.A); deploy('P', 0, SCEN.army.P); }
+  else { deploy('A', edge < 0 ? hc : 0); deploy('P', edge > 0 ? hc : 0); }
+  setOrdersAndWin();
   objHolder = OBJECTIVES.map(() => null);
   document.getElementById('log').innerHTML = '';
   document.getElementById('dice').innerHTML = '<div class="dh">Tärningar visas här.</div>';
   document.getElementById('overlay').style.display = 'none';
   if (REAL) log(`${REAL.name}! Slagfältet bygger på verklig karta och höjddata.`, 'sys');
-  log('Nytt slagfält! Ställ upp dina trupper i det blå området och tryck "Starta slaget".', 'sys');
-  if (hc) log(`Terrängen gynnar ${edge > 0 ? 'dig, så du' : 'AI:n, så den'} får ${hc} förband färre.`, 'sys');
+  if (SCEN) log(`Slaget vid ${SCEN.name} ${SCEN.year}. ${SCEN.desc}`, 'sys');
+  log(`Nytt slagfält! ${TWO_PLAYER ? sideCol('P').n + ' sida ställer upp först' : 'Ställ upp dina trupper'} i det markerade området. Under kartan kan du också ändra terrängen och lägga till trupper.`, 'sys');
+  if (hc) log(`Terrängen gynnar ${edge > 0 ? (TWO_PLAYER ? armyName('P') + ', som' : 'dig, så du') : (TWO_PLAYER ? armyName('A') + ', som' : 'AI:n, så den')} får ${hc} förband färre.`, 'sys');
   phase = 'deploy';
-  updateUI(); updateInfo();
+  updateEditBar(); updateUI(); updateInfo();
 }
 
 // Order per drag och segergräns följer arméns storlek (RULES.battle anger värdet vid 10 förband)
+// Arméns storlek räknas på den största sidan på planen (efter handikapp och egna tillägg)
 function setOrdersAndWin() {
-  ORDERS = Math.max(1, Math.min(20, Math.round(armySize() * RULES.battle.ordersPer10 / 10)));
-  WIN = Math.max(objectiveCount(COLS) + 1, Math.min(30, Math.round(armySize() * RULES.battle.winPer10 / 10)));
+  const n = units && units.length ? Math.max(...['P', 'A'].map(sd => units.filter(u => u.side === sd).length)) : armySize();
+  ORDERS = Math.max(1, Math.min(20, Math.round(n * RULES.battle.ordersPer10 / 10)));
+  WIN = Math.max(Math.min(OBJECTIVES ? OBJECTIVES.length : 3, 5) + 1, Math.min(30, Math.round(n * RULES.battle.winPer10 / 10)));
   document.querySelectorAll('.nOrders').forEach(e => e.textContent = ORDERS);
   document.querySelectorAll('.nWin').forEach(e => e.textContent = WIN);
 }
@@ -295,9 +349,13 @@ function rulesChanged(what) {
 
 function startBattle() {
   if (phase !== 'deploy') return;
-  sel = null;
-  log('Slaget börjar! Du har första draget.', 'sys');
-  startPlayerTurn();
+  sel = null; EDIT = null; updateEditBar();
+  // Två spelare: röda sidan ställer upp efter blå
+  if (TWO_PLAYER && ACTIVE === 'P') { ACTIVE = 'A'; log(`${whoName('A')} ställer upp sina trupper.`, 'sys'); updateUI(); updateInfo(); return; }
+  setOrdersAndWin();
+  log(TWO_PLAYER ? `Slaget börjar! ${whoName('P')} har första draget.` : 'Slaget börjar! Du har första draget.', 'sys');
+  startPlayerTurn('P');
+  updateEditBar();
 }
 
 function resetFlags(side) {
@@ -351,10 +409,11 @@ function targetsFrom(u, c, r) {
   return en.filter(e => { const d = hexDist(c, r, e.c, e.r); return d <= rng && dice[d - 1] > 0 && hasLOS(c, r, e.c, e.r, level); });
 }
 // Tärningsavdrag beroende på målets terräng
-function terrainMod(attType, ac, ar, dc, dr) {
+// defType: skärmytslare i skog m.m. får extra skydd (RULES.terrain.X.skiExtra)
+function terrainMod(attType, ac, ar, dc, dr, defType) {
   const t = ter(dc, dr), R = RULES.terrain[t];
   if (!R || (t === 'H' && ter(ac, ar) === 'H')) return 0;
-  return attType === 'cav' ? R.cavMod : R.mod;
+  return (attType === 'cav' ? R.cavMod : R.mod) + (defType === 'ski' ? R.skiExtra || 0 : 0);
 }
 // Riktning: face är ett index i DIRS, 60° mellan varje. Skärmvinkeln är −60° · face.
 const faceAngle = f => -60 * f;
@@ -386,7 +445,7 @@ function canTurnTo(u, f) { return phase === 'deploy' || Math.abs(turnDiff(u.face
 function diceFor(a, ac, ar, d) {
   const n = UT[a.type].dice[hexDist(ac, ar, d.c, d.r) - 1] || 0;
   if (!n) return 0;
-  return Math.max(RULES.combat.minDice, n + terrainMod(a.type, ac, ar, d.c, d.r) + aimMod(a.face, ac, ar, d.c, d.r) + flankMod(a.type, d.face, d.c, d.r, ac, ar));
+  return Math.max(RULES.combat.minDice, n + terrainMod(a.type, ac, ar, d.c, d.r, d.type) + aimMod(a.face, ac, ar, d.c, d.r) + flankMod(a.type, d.face, d.c, d.r, ac, ar));
 }
 // Intilliggande egna förband (max 2 räknas) gör att förbandet lättare står emot ⚑
 const supportOf = u => Math.min(2, neighbors(u.c, u.r).filter(([c, r]) => { const f = unitAt(c, r); return f && f !== u && f.side === u.side; }).length);
@@ -407,7 +466,7 @@ function checkObjectives() {
   OBJECTIVES.forEach(([c, r], i) => {
     const u = unitAt(c, r), h = u ? u.side : null;
     if (h !== objHolder[i]) {
-      if (h) { pop(c, r, '★ +1 medalj', '#ffd24a', -34); log(`${h === 'P' ? 'Du' : 'AI:n'} tar ett medaljmål!`, h); }
+      if (h) { pop(c, r, '★ +1 medalj', '#ffd24a', -34); log(`${whoName(h)} tar ett medaljmål!`, h); }
       else if (objHolder[i]) pop(c, r, '★ −1', '#ddd', -34);
       objHolder[i] = h;
     }
@@ -423,10 +482,13 @@ function checkWin() {
 }
 function endGame(w) {
   over = true; phase = 'over'; sel = null; updateUI();
-  log(w === 'P' ? 'SEGER! Fienden flyr fältet.' : 'NEDERLAG. Dina trupper är slagna.', 'sys');
+  if (TWO_PLAYER) log(`${whoName(w).toUpperCase()} SEGRAR!`, 'sys');
+  else log(w === 'P' ? 'SEGER! Fienden flyr fältet.' : 'NEDERLAG. Dina trupper är slagna.', 'sys');
   setTimeout(() => {
-    document.getElementById('ovTitle').textContent = w === 'P' ? 'Seger!' : 'Nederlag';
-    document.getElementById('ovText').textContent = `Medaljer: du ${score('P')} – AI ${score('A')} efter ${turnNo} drag.`;
+    document.getElementById('ovTitle').textContent = TWO_PLAYER ? `${sideCol(w).n} seger!` : w === 'P' ? 'Seger!' : 'Nederlag';
+    document.getElementById('ovText').textContent = TWO_PLAYER
+      ? `Medaljer: ${armyName('P')} ${score('P')} – ${armyName('A')} ${score('A')} efter ${turnNo} drag.`
+      : `Medaljer: du ${score('P')} – AI ${score('A')} efter ${turnNo} drag.`;
     document.getElementById('overlay').style.display = 'flex';
   }, 900);
 }
@@ -506,8 +568,9 @@ async function attack(a, d) {
 async function attackAnimation(a, d, melee, hits) {
   const A = center(a.c, a.r), D = center(d.c, d.r), now = () => performance.now();
   const base = { x1: A.x, y1: A.y, x2: D.x, y2: D.y, side: a.side };
-  fx.push({ ...base, type: 'aim', t0: now(), life: a.side === 'A' ? 1.5 : 1.1 });
-  await sleep(a.side === 'A' ? 750 : 400);
+  const slow = !isHuman(a.side) || TWO_PLAYER;   // datorns anfall (och motspelarens) visas längre
+  fx.push({ ...base, type: 'aim', t0: now(), life: slow ? 1.5 : 1.1 });
+  await sleep(slow ? 750 : 400);
   if (melee) {
     // Anfallaren gör en stöt mot målet och drar sig tillbaka
     const mid = { x: A.x + (D.x - A.x) * 0.42, y: A.y + (D.y - A.y) * 0.42 };
@@ -553,14 +616,16 @@ async function animateMove(u, path, keepFace) {
 }
 
 // ---------- Spelarens drag ----------
-function startPlayerTurn() {
-  resetFlags('P');
+function startPlayerTurn(side = 'P') {
+  ACTIVE = side;
+  resetFlags(side);
   ordersLeft = ORDERS; phase = 'player'; sel = null;
   updateUI();
+  if (TWO_PLAYER) { pop((COLS - 1) >> 1, (ROWS - 1) >> 1, `${whoName(side)}s tur`, sideCol(side).hi, 0); log(`Drag ${turnNo} – ${armyName(side)}s tur.`, side); }
 }
 // Får spelaren välja förbandet? Ett förband förbrukar en order första gången det agerar.
 function canAct(u) {
-  if (u.side !== 'P' || u.attacked) return false;
+  if (u.side !== ACTIVE || u.attacked) return false;
   if (!u.activated && ordersLeft <= 0) return false;
   return true;   // ett flyttat förband kan fortfarande vridas
 }
@@ -574,7 +639,7 @@ function deselect() { sel = null; selMoves = null; selTargets = []; updateInfo()
 // Vrid valt förband. Fritt under uppställningen, annars högst UT.turn steg från utgångsläget.
 // Vrids förbandet tillbaka innan det gjort något annat får man ordern åter.
 function turnTo(f) {
-  if (!sel || busy || over || sel.side !== 'P' || sel.attacked || (phase !== 'deploy' && phase !== 'player')) return;
+  if (!sel || busy || over || sel.side !== ACTIVE || sel.attacked || (phase !== 'deploy' && phase !== 'player')) return;
   f = ((f % 6) + 6) % 6;
   if (f === sel.face) return;
   if (!canTurnTo(sel, f)) { pop(sel.c, sel.r, 'Kan inte vridas mer', '#f4f0e0', -30); return; }
@@ -600,21 +665,21 @@ function onDeployClick(h) {
   const u = unitAt(h.c, h.r);
   if (sel) {
     if (u === sel) { deselect(); return; }
-    if (u && u.side === 'P') { [u.c, u.r, sel.c, sel.r] = [sel.c, sel.r, u.c, u.r]; updateInfo(); return; }
-    if (!u && inZone('P', h.c, h.r)) { sel.c = h.c; sel.r = h.r; updateInfo(); return; }
+    if (u && u.side === ACTIVE) { [u.c, u.r, sel.c, sel.r] = [sel.c, sel.r, u.c, u.r]; updateInfo(); return; }
+    if (!u && inZone(ACTIVE, h.c, h.r)) { sel.c = h.c; sel.r = h.r; updateInfo(); return; }
   }
-  if (u && u.side === 'P') { sel = u; updateInfo(); } else { deselect(); if (!u) popPlaceName(h); }
+  if (u && u.side === ACTIVE) { sel = u; updateInfo(); } else { deselect(); if (!u) popPlaceName(h); }
 }
 
 // Klick under spelarens drag: anfall valt mål, flytta, eller välj ett förband
 async function onClick() {
   const h = hover;
-  if (phase === 'deploy') { if (h) onDeployClick(h); else deselect(); return; }
+  if (phase === 'deploy') { if (EDIT) return; if (h) onDeployClick(h); else deselect(); return; }   // redigering sköts av editor.js
   if (phase !== 'player' || busy || over) return;
   if (!h) { deselect(); return; }
   const u = unitAt(h.c, h.r);
   if (sel) {
-    if (u && u.side === 'A' && selTargets.includes(u)) {
+    if (u && u.side !== ACTIVE && selTargets.includes(u)) {
       busy = true; activate(sel); const a = sel;
       a.attacked = true; a.moved = true; a.done = true; deselect(); updateUI();
       await attack(a, u);
@@ -641,7 +706,13 @@ async function onClick() {
 async function endPlayerTurn() {
   if (phase === 'deploy') { startBattle(); return; }
   if (phase !== 'player' || busy || over) return;
-  deselect(); phase = 'ai'; updateUI();
+  deselect();
+  if (TWO_PLAYER) {
+    if (ACTIVE === 'P') startPlayerTurn('A');
+    else { turnNo++; startPlayerTurn('P'); }
+    return;
+  }
+  phase = 'ai'; updateUI();
   await aiTurn();
   if (over) return;
   turnNo++;
@@ -658,7 +729,7 @@ let aiIdle = 0;
 function posValue(u, c, r, agg) {
   let v = 0;
   const t = ter(c, r);
-  if (t === 'F' || t === 'T') v += 0.6;
+  if (t === 'F' || t === 'T') v += u.type === 'ski' ? 0.6 - (RULES.terrain[t].skiExtra || 0) * 0.4 : 0.6;
   if (t === 'H') v += 0.5;
   if (isObj(c, r)) v += u.type === 'art' ? 1.0 : 2.2;
   let threat = 0;
@@ -667,7 +738,7 @@ function posValue(u, c, r, agg) {
     const d = hexDist(e.c, e.r, c, r), T = UT[e.type];
     if (d > T.fireMove + T.dice.length) continue;
     const near = Math.max(1, d - T.fireMove);
-    const n = Math.max(1, T.dice[near - 1] + terrainMod(e.type, e.c, e.r, c, r));
+    const n = Math.max(1, T.dice[near - 1] + terrainMod(e.type, e.c, e.r, c, r, u.type));
     threat += n * hitP(u.type);
   }
   const frailty = 1 + (UT[u.type].str - u.str) * 0.35;
@@ -676,6 +747,7 @@ function posValue(u, c, r, agg) {
   const openObj = OBJECTIVES.filter(([oc, or]) => { const x = unitAt(oc, or); return !x || x.side !== u.side || x === u; });
   let nearO = 0; if (openObj.length) nearO = Math.min(...openObj.map(([oc, or]) => hexDist(oc, or, c, r)));
   if (u.type === 'art') v -= Math.abs(nearE - 3) * 0.3;
+  else if (u.type === 'ski') v -= Math.abs(nearE - 3) * 0.22 + nearO * 0.1 * agg;   // skärmytslare håller avstånd
   else v -= (nearE * 0.12 + nearO * 0.16) * agg;
   // Grannar i samma armé ger stöd mot reträtt
   let friends = 0;
@@ -783,7 +855,10 @@ function medalRow(side) {
 // Sidopanelen: medaljer, status, order och knapptext
 function updateUI() {
   for (const side of ['P', 'A']) {
-    const s = score(side), l = side.toLowerCase() === 'p' ? 'p' : 'a';
+    const s = score(side), l = side.toLowerCase();
+    const label = TWO_PLAYER ? armyName(side).replace(/^./, ch => ch.toUpperCase()) : side === 'P' ? `Du – ${armyName('P')}` : `AI – ${armyName('A')}`;
+    document.querySelector(`#box${side} .top span`).textContent = label;
+    document.getElementById('box' + side).classList.toggle('turn', TWO_PLAYER && side === ACTIVE && (phase === 'player' || phase === 'deploy'));
     document.getElementById('s' + l).textContent = `${s} / ${WIN}`;
     document.getElementById('m' + l).innerHTML = medalRow(side);
     document.getElementById('d' + l).textContent = `⚔ ${kills[side]} utslagna fiender · ★ ${objCount(side)} av ${OBJECTIVES.length} mål hållna`;
@@ -794,16 +869,21 @@ function updateUI() {
     }
   }
   const st = document.getElementById('status');
-  st.textContent = over ? 'Slaget är avgjort.' : phase === 'deploy' ? 'Ställ upp dina trupper' : phase === 'player' ? `Drag ${turnNo} – din tur` : 'AI:n manövrerar…';
+  st.textContent = over ? 'Slaget är avgjort.'
+    : phase === 'deploy' ? (TWO_PLAYER ? `${whoName(ACTIVE)} ställer upp` : 'Ställ upp dina trupper')
+    : phase === 'player' ? (TWO_PLAYER ? `Drag ${turnNo} – ${armyName(ACTIVE)}` : `Drag ${turnNo} – din tur`) : 'AI:n manövrerar…';
+  document.querySelector('.sub').textContent = (REAL ? REAL.name : SCEN ? `Slaget vid ${SCEN.name} ${SCEN.year}` : 'Ett fältslag anno 1809') +
+    (TWO_PLAYER ? ` – ${armyName('P')} mot ${armyName('A')}` : ` – du för ${armyName('P')} mot AI:ns ${armyName('A')}`);
   const o = document.getElementById('orders');
   if (phase === 'player' && !over) {
     o.innerHTML = 'Order: ' + Array.from({ length: ORDERS }, (_, i) => `<span class="tok ${i < ordersLeft ? '' : 'used'}"></span>`).join('');
   } else if (phase === 'deploy') {
-    o.innerHTML = 'Klicka på ett förband och sedan på en ruta i det blå området (eller på ett annat förband för att byta plats).';
+    o.innerHTML = EDIT ? 'Klicka på kartan för att ' + (EDIT.mode === 'terrain' ? 'ändra terrängen.' : EDIT.type === 'erase' ? 'ta bort förband.' : 'lägga till förband.')
+      : 'Klicka på ett förband och sedan på en ruta i det markerade området (eller på ett annat förband för att byta plats).';
   } else o.innerHTML = '&nbsp;';
   for (const id of ['endTurn', 'hNext']) {
     const btn = document.getElementById(id);
-    btn.textContent = phase === 'deploy' ? 'Starta slaget ⚔' : id === 'hNext' ? 'Nästa ⏎' : 'Avsluta drag ⏎';
+    btn.textContent = phase === 'deploy' ? (TWO_PLAYER && ACTIVE === 'P' ? (id === 'hNext' ? 'Klar ⏎' : `Klar – ${armyName('A')} ställer upp ⏎`) : 'Starta slaget ⚔') : id === 'hNext' ? 'Nästa ⏎' : 'Avsluta drag ⏎';
     btn.disabled = !(phase === 'player' || phase === 'deploy') || over;
   }
   document.getElementById('mp').classList.toggle('many', WIN > 7);
@@ -813,7 +893,7 @@ function updateUI() {
   updateHud(st.textContent);
 }
 function updateTurnBar() {
-  const can = sel && sel.side === 'P' && !sel.attacked && !over && (phase === 'deploy' || phase === 'player');
+  const can = sel && sel.side === ACTIVE && !sel.attacked && !over && !EDIT && (phase === 'deploy' || phase === 'player');
   document.getElementById('turnBar').classList.toggle('on', !!can);
   if (!can) return;
   document.getElementById('tLeft').disabled = !canTurnTo(sel, (sel.face + 1) % 6);
@@ -851,8 +931,8 @@ function updateInfo() {
   }
   if (REAL) h += realInfo(c, r);
   if (phase === 'deploy' && sel) {
-    if (!u && inZone('P', c, r)) h += '<br>Klicka för att placera här.';
-    else if (u && u.side === 'P' && u !== sel) h += '<br>Klicka för att byta plats.';
+    if (!u && inZone(ACTIVE, c, r)) h += '<br>Klicka för att placera här.';
+    else if (u && u.side === ACTIVE && u !== sel) h += '<br>Klicka för att byta plats.';
   }
   if (phase === 'player' && sel && u && selTargets.includes(u)) {
     const n = diceFor(sel, sel.c, sel.r, u);
@@ -942,9 +1022,18 @@ function drawTile(g, x, y, t, R, c = -1, r = -1) {
     }
   }
   if (t === 'B') {
-    // Bron ligger på tvären mot floden
-    const wet = [[c - 1, r], [c + 1, r]].some(([a, b]) => inB(a, b) && '~B'.includes(ter(a, b)));
-    if (!wet) { g.translate(x, y); g.rotate(Math.PI / 2); g.translate(-x, -y); }
+    // Bron ligger på tvären mot floden: flodens riktning är medelvärdet av riktningarna till
+    // vattengrannarna (dubblerad vinkel, så att motsatta grannar räknas som samma riktning).
+    // Utan tydlig flodriktning läggs bron mellan landgrannarna i stället.
+    const axis = (pred, add) => {
+      let sx = 0, sy = 0;
+      if (c >= 0) for (const [nc, nr] of neighbors(c, r)) if (pred(ter(nc, nr))) {
+        const p = center(nc, nr), a = 2 * Math.atan2(p.y - y, p.x - x); sx += Math.cos(a); sy += Math.sin(a);
+      }
+      return Math.hypot(sx, sy) > 0.3 ? Math.atan2(sy, sx) / 2 + add : null;
+    };
+    const rot = axis(t2 => '~B'.includes(t2), 0) ?? axis(t2 => !'~B'.includes(t2), -Math.PI / 2) ?? 0;
+    g.translate(x, y); g.rotate(rot); g.translate(-x, -y);
     g.fillStyle = '#8a6a43'; g.fillRect(x - 11, y - S, 22, S * 2);
     g.strokeStyle = '#4e3a22'; g.lineWidth = 1;
     for (let py = y - S; py < y + S; py += 5) { g.beginPath(); g.moveTo(x - 11, py); g.lineTo(x + 11, py); g.stroke(); }
@@ -974,17 +1063,20 @@ function drawBox(u, x, y) {
   const w = 44, h = 34;
   ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.roundRect(x - w / 2 + 2, y - h / 2 + 3, w, h, 5); ctx.fill();
   const grd = ctx.createLinearGradient(0, y - h / 2, 0, y + h / 2);
-  if (u.side === 'P') { grd.addColorStop(0, '#4468b8'); grd.addColorStop(1, '#253f80'); }
-  else { grd.addColorStop(0, '#c4473f'); grd.addColorStop(1, '#8a2722'); }
+  const K = sideCol(u.side);
+  grd.addColorStop(0, K.hi); grd.addColorStop(1, K.lo);
   ctx.fillStyle = grd; ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, 5); ctx.fill();
-  ctx.strokeStyle = u.side === 'P' ? '#d7e0f7' : '#f6d6c8'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.strokeStyle = K.edge; ctx.lineWidth = 1.2; ctx.stroke();
   const sw = 26, sh = 15, sx = x - sw / 2, sy = y - h / 2 + 4;
-  ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.strokeRect(sx, sy, sw, sh);
+  ctx.strokeStyle = K.ink; ctx.lineWidth = 1.6;
+  if (u.type === 'ski') ctx.setLineDash([4, 3]);   // lätt infanteri: streckad ram
+  ctx.strokeRect(sx, sy, sw, sh); ctx.setLineDash([]);
   ctx.beginPath();
-  if (u.type === 'inf') { ctx.moveTo(sx, sy); ctx.lineTo(sx + sw, sy + sh); ctx.moveTo(sx + sw, sy); ctx.lineTo(sx, sy + sh); ctx.stroke(); }
+  if (u.type === 'inf' || u.type === 'ski') { ctx.moveTo(sx, sy); ctx.lineTo(sx + sw, sy + sh); ctx.moveTo(sx + sw, sy); ctx.lineTo(sx, sy + sh); ctx.stroke(); }
+  if (u.type === 'ski') { ctx.beginPath(); ctx.moveTo(sx + 5, sy + sh + 0.5); ctx.lineTo(x, sy + sh - 5); ctx.lineTo(sx + sw - 5, sy + sh + 0.5); ctx.stroke(); }
   if (u.type === 'cav') { ctx.moveTo(sx, sy + sh); ctx.lineTo(sx + sw, sy); ctx.stroke(); }
-  if (u.type === 'art') { ctx.fillStyle = '#fff'; ctx.arc(x, sy + sh / 2, 3.8, 0, 7); ctx.fill(); }
-  drawPips(u, x, y + h / 2 - 7, '#ffe7a0', 'rgba(255,255,255,.18)');
+  if (u.type === 'art') { ctx.fillStyle = K.ink; ctx.arc(x, sy + sh / 2, 3.8, 0, 7); ctx.fill(); }
+  drawPips(u, x, y + h / 2 - 7, K.pip, K.ink === '#fff' ? 'rgba(255,255,255,.18)' : 'rgba(0,0,0,.15)');
 }
 function drawPips(u, x, y, on, off) {
   const max = UT[u.type].str, pw = 8, px0 = x - (max * pw) / 2 + pw / 2;
@@ -994,7 +1086,7 @@ function drawPips(u, x, y, on, off) {
   }
 }
 // --- Bilder ---
-function soldier(x, y, coat, facing) {
+function soldier(x, y, coat, facing, plume = '#fff', kneel = false) {
   // y = fötternas nivå
   ctx.fillStyle = '#f4f1e8'; ctx.fillRect(x - 3, y - 8, 2.4, 7); ctx.fillRect(x + 0.6, y - 8, 2.4, 7);
   ctx.fillStyle = '#1c1712'; ctx.fillRect(x - 3.3, y - 2, 2.8, 2); ctx.fillRect(x + 0.4, y - 2, 2.8, 2);
@@ -1002,12 +1094,12 @@ function soldier(x, y, coat, facing) {
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x - 4, y - 17); ctx.lineTo(x + 4, y - 9); ctx.moveTo(x + 4, y - 17); ctx.lineTo(x - 4, y - 9); ctx.stroke();
   ctx.fillStyle = '#f0c8a0'; ctx.beginPath(); ctx.arc(x, y - 19.5, 2.6, 0, 7); ctx.fill();
   ctx.fillStyle = '#1c1712'; ctx.fillRect(x - 3, y - 27, 6, 5.5);
-  ctx.fillStyle = coat === '#2f4f9a' ? '#d63a2e' : '#ffffff'; ctx.fillRect(x - 1, y - 30, 2, 3);
+  ctx.fillStyle = plume; ctx.fillRect(x - 1, y - 30, 2, 3);
   // musköt med bajonett
   ctx.strokeStyle = '#6b4a2a'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x + 5 * facing, y - 4); ctx.lineTo(x + 5 * facing, y - 27); ctx.stroke();
   ctx.strokeStyle = '#c8cdd2'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + 5 * facing, y - 27); ctx.lineTo(x + 5 * facing, y - 33); ctx.stroke();
 }
-function cannon(x, y, coat, facing) {
+function cannon(x, y, coat, facing, plume) {
   ctx.save(); ctx.translate(x, y); ctx.scale(facing, 1);
   // lavett
   ctx.strokeStyle = '#5a3d22'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(-2, -6); ctx.lineTo(-17, 2); ctx.stroke();
@@ -1024,7 +1116,7 @@ function cannon(x, y, coat, facing) {
   ctx.fillStyle = '#2a2a2a'; for (const [bx, by] of [[13, 4], [16.5, 4], [14.7, 1]]) { ctx.beginPath(); ctx.arc(bx, by, 1.8, 0, 7); ctx.fill(); }
   ctx.restore();
   // liten kanonjär
-  soldier(x - 15 * facing, y + 6, coat, -facing);
+  soldier(x - 15 * facing, y + 6, coat, -facing, plume);
 }
 function horseman(x, y, coat, facing) {
   ctx.save(); ctx.translate(x, y); ctx.scale(facing, 1);
@@ -1053,36 +1145,37 @@ function horseman(x, y, coat, facing) {
   ctx.restore();
 }
 function drawPicture(u, x, y) {
-  const w = 50, h = 44, col = u.side === 'P' ? '#2f4f9a' : '#a8322d';
+  const w = 50, h = 44, K = sideCol(u.side), col = K.main;
   ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.roundRect(x - w / 2 + 2, y - h / 2 + 3, w, h, 7); ctx.fill();
   const g = ctx.createRadialGradient(x, y - 6, 4, x, y, 30); g.addColorStop(0, '#fbf3dc'); g.addColorStop(1, '#e2d2a6');
   ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, 7); ctx.fill();
   ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.stroke();
   ctx.save(); ctx.beginPath(); ctx.roundRect(x - w / 2 + 2, y - h / 2 + 2, w - 4, h - 4, 5); ctx.clip();
   const facing = Math.cos(faceAngle(u.face) * Math.PI / 180) >= 0 ? 1 : -1, base = y + 9;
-  if (u.type === 'inf') { soldier(x - 12, base, col, facing); soldier(x, base, col, facing); soldier(x + 12, base, col, facing); }
-  if (u.type === 'art') cannon(x + 4 * facing, base - 1, col, facing);
+  if (u.type === 'inf') { soldier(x - 12, base, col, facing, K.plume); soldier(x, base, col, facing, K.plume); soldier(x + 12, base, col, facing, K.plume); }
+  if (u.type === 'ski') { soldier(x - 11, base - 3, col, facing, K.plume); soldier(x + 10, base + 2, col, facing, K.plume); }   // utspridda skyttar
+  if (u.type === 'art') cannon(x + 4 * facing, base - 1, col, facing, K.plume);
   if (u.type === 'cav') horseman(x, base - 1, col, facing);
   ctx.restore();
   ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(x - w / 2 + 3, y + h / 2 - 11, w - 6, 8, 3); ctx.fill();
-  drawPips(u, x, y + h / 2 - 7, '#ffe7a0', 'rgba(255,255,255,.25)');
+  drawPips(u, x, y + h / 2 - 7, K.pip, K.ink === '#fff' ? 'rgba(255,255,255,.25)' : 'rgba(0,0,0,.15)');
 }
 function drawUnit(u, x, y) {
   ctx.save();
-  if (u.done && phase === (u.side === 'P' ? 'player' : 'ai')) ctx.globalAlpha = 0.55;
+  if (u.done && (phase === 'player' ? u.side === ACTIVE : phase === 'ai' && u.side === 'A')) ctx.globalAlpha = 0.55;
   const rot = (faceAngle(u.face) + 90) * Math.PI / 180;
   if (usePics) drawPicture(u, x, y);
   else { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); drawBox(u, 0, 0); ctx.restore(); }
   // Pil som visar fronten
   ctx.translate(x, y); ctx.rotate(rot);
   ctx.beginPath(); ctx.moveTo(0, -34); ctx.lineTo(8, -23); ctx.lineTo(-8, -23); ctx.closePath();
-  ctx.fillStyle = '#ffd95a'; ctx.fill(); ctx.strokeStyle = u.side === 'P' ? '#1c2f66' : '#661512'; ctx.lineWidth = 1.8; ctx.stroke();
+  ctx.fillStyle = '#ffd95a'; ctx.fill(); ctx.strokeStyle = sideCol(u.side).dark; ctx.lineWidth = 1.8; ctx.stroke();
   ctx.restore();
 }
 // Medaljmål: guldton, rörlig kant och en medalj med band i ägarens färg
 function drawObjective(c, r, now) {
   const { x, y } = center(c, r), u = unitAt(c, r);
-  const col = u ? (u.side === 'P' ? '#2f4f9a' : '#a8322d') : '#7d7362';
+  const col = u ? sideCol(u.side).main : '#7d7362';
   // guldton och kant runt hexen
   ctx.save();
   hexPath(ctx, x, y, S - 1); ctx.fillStyle = 'rgba(240,190,50,.22)'; ctx.fill();
@@ -1111,11 +1204,11 @@ function render(now) {
   ctx.drawImage(terrainLayer, 0, 0, LW, LH);
   // Uppställningszoner
   if (phase === 'deploy') {
-    for (const r of ZONE.P) for (let c = 0; c < COLS; c++) if (inZone('P', c, r)) {
-      const { x, y } = center(c, r); hexPath(ctx, x, y, S - 1); ctx.fillStyle = 'rgba(60,100,210,.18)'; ctx.fill();
-    }
-    for (const r of ZONE.A) for (let c = 0; c < COLS; c++) if (inZone('A', c, r)) {
-      const { x, y } = center(c, r); hexPath(ctx, x, y, S - 1); ctx.fillStyle = 'rgba(200,50,40,.10)'; ctx.fill();
+    for (const side of ['P', 'A']) {
+      const a = EDIT ? .08 : side === ACTIVE ? .2 : .08;
+      for (const r of ZONE[side]) for (let c = 0; c < COLS; c++) if (inZone(side, c, r)) {
+        const { x, y } = center(c, r); hexPath(ctx, x, y, S - 1); ctx.fillStyle = `rgba(${sideCol(side).rgb},${a})`; ctx.fill();
+      }
     }
   }
   // Dit valt förband kan gå (streckat = kan inte skjuta efteråt)
@@ -1204,7 +1297,7 @@ function drawFx(f, t) {
   if (f.type === 'aim') {
     // Pil som växer fram från anfallaren och en pulserande ring runt målet
     const p = Math.min(1, t / 0.35), fade = t > f.life - 0.3 ? Math.max(0, (f.life - t) / 0.3) : 1;
-    const col = f.side === 'A' ? '200,30,20' : '40,80,190';
+    const col = sideCol(f.side).rgb;
     const tx = f.x1 + dx * p * 0.86, ty = f.y1 + dy * p * 0.86;
     ctx.save(); ctx.globalAlpha = fade; ctx.lineCap = 'round';
     ctx.strokeStyle = 'rgba(255,250,235,.9)'; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(f.x1, f.y1); ctx.lineTo(tx, ty); ctx.stroke();
@@ -1287,14 +1380,14 @@ canvas.addEventListener('mousemove', e => {
 });
 canvas.addEventListener('mouseleave', () => { hover = null; updateInfo(); });
 canvas.addEventListener('click', e => { hover = pickHex(e); onClick(); });
-canvas.addEventListener('contextmenu', e => { e.preventDefault(); if (busy) return; const h = pickHex(e); if (sel && sel.side === 'P' && h && (h.c !== sel.c || h.r !== sel.r)) turnToward(h); else deselect(); });
+canvas.addEventListener('contextmenu', e => { e.preventDefault(); if (busy) return; const h = pickHex(e); if (sel && sel.side === ACTIVE && h && (h.c !== sel.c || h.r !== sel.r)) turnToward(h); else deselect(); });
 document.addEventListener('keydown', e => {
   // Inte medan en dialogruta är öppen eller när ett fält eller en knapp har fokus
-  if (['mapModal', 'cfgModal', 'overlay'].some(id => document.getElementById(id).style.display === 'flex')) return;
+  if (['mapModal', 'cfgModal', 'overlay'].some(id => document.getElementById(id).style.display === 'flex') || !document.getElementById('startScreen').hidden) return;
   if (/^(INPUT|SELECT|BUTTON|SUMMARY)$/.test(e.target.tagName) && e.key === 'Enter') return;
   if (e.key === 'q' || e.key === 'Q') turnTo(sel ? sel.face + 1 : 0);
   if (e.key === 'e' || e.key === 'E') turnTo(sel ? sel.face - 1 : 0);
-  if (e.key === 'Escape') deselect();
+  if (e.key === 'Escape') { if (EDIT) { EDIT = null; updateEditBar(); updateUI(); updateInfo(); } else deselect(); }
   if (e.key === 'Enter') endPlayerTurn();
 });
 document.getElementById('endTurn').onclick = endPlayerTurn;
@@ -1303,7 +1396,7 @@ document.getElementById('newGame').onclick = () => { if (!busy && phase !== 'ai'
 document.getElementById('realMap').onclick = () => { if (!busy && phase !== 'ai') openMapPicker(); };
 document.getElementById('ovBtn').onclick = () => init();
 document.getElementById('ovReal').onclick = () => openMapPicker();
-document.getElementById('ovSame').onclick = () => init(REAL);
+document.getElementById('ovSame').onclick = () => init(REAL, SCEN);
 document.getElementById('tLeft').onclick = () => { if (sel) turnTo(sel.face + 1); };
 document.getElementById('tRight').onclick = () => { if (sel) turnTo(sel.face - 1); };
 
@@ -1311,15 +1404,15 @@ document.getElementById('tRight').onclick = () => { if (sel) turnTo(sel.face - 1
 const cfgEl = id => document.getElementById(id);
 function showCfg(c) {
   cfgEl('cSize').value = `${c.cols}x${c.rows}`;
-  for (const t of ['inf', 'cav', 'art']) cfgEl('c_' + t).value = c[t];
+  for (const t of UNIT_KEYS) cfgEl('c_' + t).value = c[t];
   checkCfg();
 }
 // Läser dialogen. Returnerar null och visar varför om valet inte går att spela.
 function checkCfg() {
   const [cols, rows] = cfgEl('cSize').value.split('x').map(Number), c = { cols, rows };
   let bad = false;
-  for (const t of ['inf', 'cav', 'art']) { const v = cfgEl('c_' + t).value; c[t] = Number(v); if (v === '' || !Number.isInteger(c[t]) || c[t] < 0) bad = true; }
-  const n = c.inf + c.cav + c.art, max = maxArmy(cols);
+  for (const t of UNIT_KEYS) { const v = cfgEl('c_' + t).value; c[t] = Number(v); if (v === '' || !Number.isInteger(c[t]) || c[t] < 0) bad = true; }
+  const n = armySize(c), max = maxArmy(cols);
   const msg = bad ? 'Skriv hela tal, 0 eller högre.' : n < 2 ? 'Välj minst 2 förband.' : n > max ? `Högst ${max} förband får plats på den här kartan (du har valt ${n}).` : '';
   cfgEl('cMsg').textContent = msg || `${n} förband per armé (högst ${max}).`;
   cfgEl('cMsg').className = msg ? 'err' : '';
@@ -1328,14 +1421,14 @@ function checkCfg() {
 }
 const closeCfg = () => { cfgEl('cfgModal').style.display = 'none'; };
 cfgEl('custom').onclick = () => { if (!busy && phase !== 'ai') { showCfg(CFG); cfgEl('cfgModal').style.display = 'flex'; } };
-for (const id of ['cSize', 'c_inf', 'c_cav', 'c_art']) cfgEl(id).oninput = checkCfg;
+for (const id of ['cSize', 'c_inf', 'c_cav', 'c_art', 'c_ski']) cfgEl(id).oninput = checkCfg;
 cfgEl('cDefault').onclick = () => showCfg(DEFAULT_CFG);
 cfgEl('cCancel').onclick = closeCfg;
 cfgEl('cRandom').onclick = () => { const c = checkCfg(); if (c) { CFG = c; closeCfg(); init(); } };
 cfgEl('cReal').onclick = () => { const c = checkCfg(); if (c) { CFG = c; closeCfg(); openMapPicker(); } };
 const picToggle = document.getElementById('picToggle');
 picToggle.checked = usePics;
-picToggle.onchange = () => { usePics = picToggle.checked; store.set('ornar_pics', usePics ? '1' : '0'); };
+picToggle.onchange = () => { usePics = picToggle.checked; store.set('ornar_pics', usePics ? '1' : '0'); updateEditBar(); };
 
 // init() körs först när realmap.js har laddats (den definierar funktionerna för verkliga kartor)
 window.addEventListener('DOMContentLoaded', () => { init(); requestAnimationFrame(render); });

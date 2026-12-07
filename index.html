@@ -15,6 +15,8 @@
 <div id="wrap">
   <div id="boardBox"><div id="boardScroll"><canvas id="board"></canvas></div>
     <div id="turnBar"><button id="tLeft">⟲ Vrid</button><span>Vrid förbandet (Q / E eller högerklick)</span><button id="tRight">Vrid ⟳</button></div>
+    <!-- Före slaget: ändra kartan och lägg till förband (js/editor.js) -->
+    <div id="editBar" hidden></div>
     <!-- Visas bara på mobil: medaljer, order och nästa-knapp direkt under kartan -->
     <div id="hud">
       <div class="hs p"><b id="hsp">0</b><span id="hmp"></span></div>
@@ -37,7 +39,7 @@
     <div class="box" id="log"></div>
     <details>
       <summary>Regler</summary>
-      <p><b>Uppställning:</b> Innan slaget kan du flytta dina förband inom det blå området. Klicka på ett förband och sedan på en ruta, eller på ett annat förband för att byta plats. Vrid det valda förbandet fritt med knapparna under kartan.</p>
+      <p><b>Uppställning:</b> Innan slaget kan du flytta dina förband inom det markerade området. Klicka på ett förband och sedan på en ruta, eller på ett annat förband för att byta plats. Vrid det valda förbandet fritt med knapparna under kartan.</p>
       <p>Varje drag får du ge <b><span class="nOrders">4</span> order</b>. Klicka på ett eget förband, sedan på en markerad hexagon för att flytta och/eller på en rödmarkerad fiende för att anfalla. Esc avmarkerar.</p>
       <p><b>Alla exakta värden</b> – rörelse, räckvidd, tärningar, terräng och riktning – finns i <a href="#" class="openRules">📜 Regelverket</a>, där de också kan ändras medan du spelar.</p>
       <p><b>Tärningar:</b> En symbol som matchar målet eller ⚔ = träff. ⚑ = målet retirerar ett steg (kan det inte – förlorar det en styrka).</p>
@@ -45,17 +47,46 @@
       <p><b>Riktning:</b> Den gula pilen visar åt vilket håll förbandet står. Det vänder sig dit det går och kan dessutom vridas varje drag (kavalleri längre än övriga). Vrid med knapparna, Q/E eller högerklick på en hex. Bara att vrida kostar en order. Efter ett anfall går det inte att vrida.</p>
       <p>Anfallaren får bonus när den står vänd rakt mot målet och avdrag när den är vinklad eller bakvänd. Målet tar mest skada i <b>ryggen</b>, lite mindre i <b>bakre flanken</b>, ännu mindre i <b>främre flanken</b> och minst <b>framifrån</b>.</p>
       <p><b>Kanoner:</b> Artilleri skjuter över trupper och kullar på samma nivå eller lägre. Från låg mark går det över trupper på låg mark. Från en kulle går det över alla trupper och kullar. Skog och byar skymmer alltid.</p>
+      <p><b>Skärmytslare:</b> Lätt infanteri med låg styrka som skjuter långt, rör sig snabbt och är extra svåra att träffa i skog.</p>
+      <p><b>Före slaget:</b> Under kartan kan du ändra terrängen (även lägga broar på vatten och flytta medaljmål) och lägga till eller ta bort förband för båda sidor.</p>
       <p><b>Slumpad karta:</b> Om terrängen gynnar en sida får den sidan lite färre trupper.</p>
       <p><b>Strid:</b> Den som anfalls slår inte tillbaka direkt – den får svara på sitt eget drag. Kavalleri som slår ut eller kastar tillbaka fienden i närstrid rycker fram. Förband intill en fiende måste stanna och kan bara anfalla intilliggande fiender. <b>Stöd:</b> ett förband med egna förband bredvid kan stå emot ⚑ – ju fler grannar, desto större chans.</p>
       <p><b>Verklig plats:</b> Välj ett område på kartan så tolkas vatten som flod, bebyggelse som by, skog som skog och höjder som kullar. Klicka på en by, ett vatten eller en väg för att se namnet.</p>
       <p><b>Seger:</b> Först till <b><span class="nWin">6</span> medaljer</b>. <span style="color:#7a1010">⚔-medalj</span> för varje utslaget fiendeförband (behålls), plus <span style="color:#1f3a7a">★-medalj</span> för varje medaljmål på kartan så länge du står på det.</p>
     </details>
     <div class="row"><button id="newGame">Ny slumpad karta</button><button id="realMap">Verklig plats 🗺</button></div>
-    <div class="row"><button id="custom">Anpassa slag ⚙</button></div>
+    <div class="row"><button id="custom">Anpassa slag ⚙</button><button id="menuBtn">☰ Meny</button></div>
   </aside>
 </div>
 <div id="overlay"><div class="card"><h2 id="ovTitle"></h2><p id="ovText"></p>
-  <div class="ovbtns"><button id="ovSame">Samma slagfält igen</button><button id="ovBtn">Ny slumpad karta</button><button id="ovReal">Verklig plats 🗺</button></div></div></div>
+  <div class="ovbtns"><button id="ovSame">Samma slagfält igen</button><button id="ovBtn">Ny slumpad karta</button><button id="ovReal">Verklig plats 🗺</button><button id="ovMenu">☰ Meny</button></div></div></div>
+<!-- Startskärm (js/menu.js) -->
+<div id="startScreen" hidden><div class="stcard">
+  <header class="sthead"><h1>Örnar &amp; Kanoner</h1><span class="ver" id="stVer"></span><p>Ett napoleonskt fältslag på hexkarta</p></header>
+  <div class="stgrid">
+    <section class="stopts">
+      <h3>Motståndare</h3>
+      <div class="seg" id="stMode"><button type="button" data-mode="ai">⚔ Mot datorn</button><button type="button" data-mode="two">👥 Två spelare</button></div>
+      <p class="sthint" id="stModeHint"></p>
+      <h3>Arméernas färger</h3>
+      <div class="colrow"><span id="stLblP"></span><div class="swatches" data-side="P"></div></div>
+      <div class="colrow"><span id="stLblA"></span><div class="swatches" data-side="A"></div></div>
+      <h3>Starta</h3>
+      <div class="stbtns">
+        <button type="button" id="stQuick" class="big">⚡ Snabbstart<small>slumpad karta</small></button>
+        <button type="button" id="stReal">🗺 Verklig plats<small>välj på kartan</small></button>
+        <button type="button" id="stCustom">⚙ Anpassa<small>storlek och arméer</small></button>
+        <button type="button" id="stTut">📖 Grunderna<small>förbanden och reglerna</small></button>
+      </div>
+      <button type="button" id="stResume" class="link">Tillbaka till pågående slag</button>
+    </section>
+    <section class="stscen">
+      <h3>Historiska slag</h3>
+      <div id="stScen"></div>
+    </section>
+  </div>
+  <div id="stTutBox" hidden></div>
+</div></div>
 <!-- Regelvyn: alla regelvärden, ändringsbara medan man spelar (js/rules-ui.js) -->
 <main id="rulesView" hidden>
   <div class="rhead">
@@ -87,6 +118,7 @@
   <label>Infanteri <input id="c_inf" type="number" min="0" step="1"></label>
   <label>Kavalleri <input id="c_cav" type="number" min="0" step="1"></label>
   <label>Artilleri <input id="c_art" type="number" min="0" step="1"></label>
+  <label>Skärmytslare <input id="c_ski" type="number" min="0" step="1"></label>
   <p id="cMsg"></p>
   <p class="hint">Båda arméerna får samma antal. Fler förband ger fler order och högre segergräns.</p>
   <div class="row"><button id="cRandom">Slumpad karta</button><button id="cReal">Verklig plats 🗺</button></div>
@@ -97,5 +129,8 @@
 <script src="js/game.js"></script>
 <script src="js/realmap.js"></script>
 <script src="js/rules-ui.js"></script>
+<script src="js/scenarios.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/menu.js"></script>
 </body>
 </html>

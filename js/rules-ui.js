@@ -55,7 +55,7 @@ function card(id, icon, title, intro, body) {
   return `<section class="rcard" id="${id}"><h3><span class="ri">${icon}</span>${title}</h3>${intro ? `<p class="rintro">${intro}</p>` : ''}${body}</section>`;
 }
 const MAX_RANGE = 6;
-const UNIT_TYPES = ['inf', 'cav', 'art'];
+const UNIT_TYPES = UNIT_KEYS;
 const SIDE_LABEL = ['Framifrån', 'Främre flank', 'Bakre flank', 'Ryggen'];
 
 function buildRulesView() {
@@ -85,7 +85,7 @@ function buildRulesView() {
     `</tr></tbody></table></div></div>`;
 
   // Terräng
-  let terr = `<div class="tscroll"><table class="rtable"><thead><tr><th></th><th>Tärningar mot<br>förband här</th><th>…om anfallaren<br>är kavalleri</th><th>Skymmer<br>sikt</th><th>Stoppar<br>rörelse</th><th>Ignorerade ⚑</th></tr></thead><tbody>`;
+  let terr = `<div class="tscroll"><table class="rtable"><thead><tr><th></th><th>Tärningar mot<br>förband här</th><th>…om anfallaren<br>är kavalleri</th><th>Skymmer<br>sikt</th><th>Stoppar<br>rörelse</th><th>Ignorerade ⚑</th><th>…extra mot<br>skärmytslare</th></tr></thead><tbody>`;
   for (const t of ['F', 'T', 'H']) {
     const n = TER[t].n;
     terr += `<tr><th class="who"><canvas class="ticon" data-ter="${t}" width="96" height="104"></canvas><span>${n}${t === 'H' ? '<small>gäller bara om anfallaren står lägre</small>' : ''}</span></th>` +
@@ -93,7 +93,8 @@ function buildRulesView() {
       `<td>${num(`terrain.${t}.cavMod`, `${n} – tärningar mot kavalleri`, -5, 5, 'terrain', { sign: 1 })}</td>` +
       `<td>${chk(`terrain.${t}.blocksLOS`, `${n} – skymmer sikt`, 'terrain')}</td>` +
       `<td>${chk(`terrain.${t}.stopsMove`, `${n} – stoppar rörelse`, 'terrain')}</td>` +
-      `<td>${num(`terrain.${t}.ignoreFlags`, `${n} – ignorerade ⚑`, 0, 3, 'terrain')}</td></tr>`;
+      `<td>${num(`terrain.${t}.ignoreFlags`, `${n} – ignorerade ⚑`, 0, 3, 'terrain')}</td>` +
+      `<td>${num(`terrain.${t}.skiExtra`, `${n} – extra tärningar mot skärmytslare`, -5, 5, 'terrain', { sign: 1 })}</td></tr>`;
   }
   terr += `</tbody></table></div>`;
 
