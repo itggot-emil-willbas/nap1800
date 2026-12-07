@@ -259,7 +259,7 @@ const inZone = (side, c, r) => ZONE[side].includes(r) && ter(c, r) !== '~';
 const startFace = (side, c) => side === 'P' ? (c <= (COLS - 1) / 2 ? 1 : 2) : (c <= (COLS - 1) / 2 ? 5 : 4);
 function mkUnit(side, type, c, r) {
   return { id: uid++, side, type, c, r, str: UT[type].str, moved: false, moveDist: 0, attacked: false, activated: false, done: false, ax: null, ay: null,
-    face: startFace(side, c), face0: startFace(side, c), byTurn: false };
+    face: startFace(side, c), face0: startFace(side, c), byTurn: false, square: false };
 }
 
 // Automatisk uppställning: infanteri längst fram i mitten, artilleri bakom (gärna på kullar), kavalleri på flankerna.
@@ -325,7 +325,7 @@ function init(real, scen) {
   log(`Nytt slagfält! ${TWO_PLAYER ? sideCol('P').n + ' sida ställer upp först' : 'Ställ upp dina trupper'} i det markerade området. Under kartan kan du också ändra terrängen och lägga till trupper.`, 'sys');
   if (hc) log(`Terrängen gynnar ${edge > 0 ? (TWO_PLAYER ? armyName('P') + ', som' : 'dig, så du') : (TWO_PLAYER ? armyName('A') + ', som' : 'AI:n, så den')} får ${hc} förband färre.`, 'sys');
   phase = 'deploy';
-  updateEditBar(); updateUI(); updateInfo();
+  clearUndo(); updateEditBar(); updateUI(); updateInfo();
 }
 
 // Order per drag och segergräns följer arméns storlek (RULES.battle anger värdet vid 10 förband)
@@ -351,6 +351,7 @@ function startBattle() {
   if (phase !== 'deploy') return;
   sel = null; EDIT = null; updateEditBar();
   // Två spelare: röda sidan ställer upp efter blå
+  clearUndo();
   if (TWO_PLAYER && ACTIVE === 'P') { ACTIVE = 'A'; log(`${whoName('A')} ställer upp sina trupper.`, 'sys'); updateUI(); updateInfo(); return; }
   setOrdersAndWin();
   log(TWO_PLAYER ? `Slaget börjar! ${whoName('P')} har första draget.` : 'Slaget börjar! Du har första draget.', 'sys');
@@ -369,6 +370,7 @@ function resetFlags(side) {
 function reachable(u) {
   const res = new Map();
   res.set(key(u.c, u.r), { d: 0, prev: null, c: u.c, r: u.r, stop: false });
+  if (u.square) return res;   // fyrkanten står still
   let frontier = [[u.c, u.r]];
   for (let d = 1; d <= UT[u.type].move; d++) {
     const nf = [];
@@ -396,7 +398,9 @@ function pathTo(reach, k) {
   return path;
 }
 // Får förbandet fortfarande anfalla, givet hur långt det har gått?
-const canFire = u => !u.attacked && u.moveDist <= UT[u.type].fireMove;
+// Den som går in i skog eller by (RULES.terrain.X.noFireAfterMove) får inte strida samma drag.
+const firesAfter = (type, d, c, r) => d <= UT[type].fireMove && !(d > 0 && RULES.terrain[ter(c, r)] && RULES.terrain[ter(c, r)].noFireAfterMove);
+const canFire = u => !u.attacked && firesAfter(u.type, u.moveDist, u.c, u.r);
 const fireLevel = (u, c, r) => u.type === 'art' ? hexLevel(c, r) : -1;
 // Möjliga mål. Står man intill en fiende får man bara anfalla de intilliggande.
 function targetsFrom(u, c, r) {
@@ -441,12 +445,16 @@ const aimTxt = (face, ac, ar, dc, dr) => `${AIM_NAME[aimIdx(face, ac, ar, dc, dr
 const flankTxt = (attType, face, dc, dr, ac, ar) => { const s2 = flankSide(face, dc, dr, ac, ar); return `målet träffas ${SIDE_NAME[s2]} ${sgn(flankBonus(attType, s2))}`; };
 // Kortaste vridningen mellan två riktningar, −2 till 3 steg
 const turnDiff = (from, to) => { const d = (to - from + 6) % 6; return d > 3 ? d - 6 : d; };
-function canTurnTo(u, f) { return phase === 'deploy' || Math.abs(turnDiff(u.face0, f)) <= UT[u.type].turn; }
+function canTurnTo(u, f) { return phase === 'deploy' || (!u.square && Math.abs(turnDiff(u.face0, f)) <= UT[u.type].turn); }
+// Fyrkant (RULES.square): anfaller åt alla håll med samma värde, och träffas aldrig i flank eller rygg
 function diceFor(a, ac, ar, d) {
   const n = UT[a.type].dice[hexDist(ac, ar, d.c, d.r) - 1] || 0;
   if (!n) return 0;
-  return Math.max(RULES.combat.minDice, n + terrainMod(a.type, ac, ar, d.c, d.r, d.type) + aimMod(a.face, ac, ar, d.c, d.r) + flankMod(a.type, d.face, d.c, d.r, ac, ar));
+  const aim = a.square ? RULES.square.attack : aimMod(a.face, ac, ar, d.c, d.r);
+  const side = d.square ? RULES.square.defense + (a.type === 'cav' ? RULES.square.vsCav : 0) : flankMod(a.type, d.face, d.c, d.r, ac, ar);
+  return Math.max(RULES.combat.minDice, n + terrainMod(a.type, ac, ar, d.c, d.r, d.type) + aim + side);
 }
+const canSquare = u => u.type === 'inf';
 // Intilliggande egna förband (max 2 räknas) gör att förbandet lättare står emot ⚑
 const supportOf = u => Math.min(2, neighbors(u.c, u.r).filter(([c, r]) => { const f = unitAt(c, r); return f && f !== u && f.side === u.side; }).length);
 const holdP = n => n >= 2 ? RULES.support.two / 100 : n === 1 ? RULES.support.one / 100 : 0;
@@ -517,14 +525,14 @@ async function attack(a, d) {
   if (!n) return;
   const melee = hexDist(a.c, a.r, d.c, d.r) === 1;
   const rolls = Array.from({ length: n }, () => FACES[Math.floor(Math.random() * 6)]);
-  const hits = rolls.filter(f => f === d.type || f === 'sabre').length;
+  const hits = rolls.filter(f => f === hitFace(d.type) || f === 'sabre').length;
   let flags = rolls.filter(f => f === 'flag').length;
   await attackAnimation(a, d, melee, hits);
   showDice(a, d, rolls);
   await sleep(350);
-  const fs = flankSide(d.face, d.c, d.r, a.c, a.r);
+  const fs = d.square ? 0 : flankSide(d.face, d.c, d.r, a.c, a.r);
   if (fs) pop(d.c, d.r, ['', 'I flanken!', 'Bakifrån i flanken!', 'I ryggen!'][fs], '#ffb347', -30);
-  log(`${nameOf(a)} → ${nameOf(d).toLowerCase()}${fs ? ' ' + SIDE_NAME[fs] : ''}: ${n} tärn., ${hits} träff${flags ? `, ${flags}⚑` : ''}`, a.side);
+  log(`${nameOf(a)} → ${nameOf(d).toLowerCase()}${d.square ? ' i fyrkant' : fs ? ' ' + SIDE_NAME[fs] : ''}: ${n} tärn., ${hits} träff${flags ? `, ${flags}⚑` : ''}`, a.side);
   if (hits > 0) { d.str -= hits; pop(d.c, d.r, '−' + hits, '#ff5a3c'); }
   else if (!flags) pop(d.c, d.r, 'Miss', '#f4f0e0');
   const oc = d.c, or = d.r;
@@ -620,7 +628,7 @@ function startPlayerTurn(side = 'P') {
   ACTIVE = side;
   resetFlags(side);
   ordersLeft = ORDERS; phase = 'player'; sel = null;
-  updateUI();
+  clearUndo(); updateUI();
   if (TWO_PLAYER) { pop((COLS - 1) >> 1, (ROWS - 1) >> 1, `${whoName(side)}s tur`, sideCol(side).hi, 0); log(`Drag ${turnNo} – ${armyName(side)}s tur.`, side); }
 }
 // Får spelaren välja förbandet? Ett förband förbrukar en order första gången det agerar.
@@ -642,7 +650,8 @@ function turnTo(f) {
   if (!sel || busy || over || sel.side !== ACTIVE || sel.attacked || (phase !== 'deploy' && phase !== 'player')) return;
   f = ((f % 6) + 6) % 6;
   if (f === sel.face) return;
-  if (!canTurnTo(sel, f)) { pop(sel.c, sel.r, 'Kan inte vridas mer', '#f4f0e0', -30); return; }
+  if (!canTurnTo(sel, f)) { pop(sel.c, sel.r, sel.square ? 'Fyrkanten vrids inte' : 'Kan inte vridas mer', '#f4f0e0', -30); return; }
+  pushUndo('turn', sel);
   if (phase === 'deploy') sel.face = sel.face0 = f;
   else {
     if (!sel.activated) { activate(sel); sel.byTurn = true; }
@@ -660,13 +669,58 @@ function turnToward(h) {
 }
 function activate(u) { if (!u.activated) { u.activated = true; ordersLeft--; } }
 
+// ---------- Ångra ----------
+// Ögonblicksbilder före varje flytt, vridning och fyrkant (och kartändring före slaget).
+// Ett anfall kan inte ångras – tärningarna är kastade – så då töms listan.
+let undoStack = [];
+function pushUndo(tag, u) {
+  const top = undoStack[undoStack.length - 1];
+  if (tag === 'turn' && top && top.tag === 'turn' && top.id === (u && u.id)) return;   // flera vridningar i rad = ett steg
+  undoStack.push({ tag, id: u && u.id, units: units.map(x => ({ ...x })), ordersLeft, MAP: MAP.slice(), OBJ: OBJECTIVES.map(o => o.slice()), objHolder: objHolder ? objHolder.slice() : null });
+  if (undoStack.length > 60) undoStack.shift();
+  updateUndo();
+}
+function clearUndo() { undoStack = []; updateUndo(); }
+function undo() {
+  if (busy || over || !undoStack.length || (phase !== 'player' && phase !== 'deploy')) return;
+  const s0 = undoStack.pop(), mapChanged = s0.MAP.join() !== MAP.join();
+  units = s0.units; ordersLeft = s0.ordersLeft; MAP = s0.MAP; OBJECTIVES = s0.OBJ; objHolder = s0.objHolder;
+  for (const u of units) { u.ax = u.ay = null; delete u.shake; }
+  if (mapChanged) buildTerrain();
+  if (phase === 'deploy') setOrdersAndWin();
+  const u = units.find(x => x.id === s0.id);
+  sel = null; selMoves = null; selTargets = [];
+  if (u && phase === 'player' && canAct(u)) select(u);
+  else if (u && phase === 'deploy' && !EDIT) sel = u;
+  if (typeof updateEditBar === 'function') updateEditBar();
+  updateUI(); updateInfo(); updateUndo();
+}
+function updateUndo() {
+  const off = !undoStack.length || busy || over || (phase !== 'player' && phase !== 'deploy');
+  for (const id of ['undoBtn', 'hUndo']) { const b = document.getElementById(id); if (b) b.disabled = off; }
+}
+
+// ---------- Fyrkant ----------
+// Bilda eller bryt fyrkant: kostar en order och är förbandets hela drag (fritt under uppställningen)
+function toggleSquare() {
+  const u = sel;
+  if (!u || busy || over || !canSquare(u) || u.side !== ACTIVE || EDIT) return;
+  if (phase === 'deploy') { pushUndo('square', u); u.square = !u.square; updateUI(); updateInfo(); return; }
+  if (phase !== 'player' || !canAct(u) || u.moved || u.attacked || u.moveDist > 0 || (u.activated && !u.byTurn)) return;
+  pushUndo('square', u);
+  if (u.byTurn) { u.face = u.face0; }
+  activate(u); u.square = !u.square; u.moved = true; u.attacked = true; u.done = true;
+  log(`${nameOf(u)} ${u.square ? 'bildar fyrkant' : 'bryter fyrkanten'}.`, u.side);
+  deselect(); updateUI();
+}
+
 // Uppställning: flytta till tom hex i zonen, eller byt plats med ett annat eget förband
 function onDeployClick(h) {
   const u = unitAt(h.c, h.r);
   if (sel) {
-    if (u === sel) { deselect(); return; }
-    if (u && u.side === ACTIVE) { [u.c, u.r, sel.c, sel.r] = [sel.c, sel.r, u.c, u.r]; updateInfo(); return; }
-    if (!u && inZone(ACTIVE, h.c, h.r)) { sel.c = h.c; sel.r = h.r; updateInfo(); return; }
+    if (u === sel) { turnTo(sel.face - 1); return; }   // klick/tryck på valt förband vrider det medurs
+    if (u && u.side === ACTIVE) { pushUndo('swap', sel); [u.c, u.r, sel.c, sel.r] = [sel.c, sel.r, u.c, u.r]; updateInfo(); return; }
+    if (!u && inZone(ACTIVE, h.c, h.r)) { pushUndo('place', sel); sel.c = h.c; sel.r = h.r; updateInfo(); return; }
   }
   if (u && u.side === ACTIVE) { sel = u; updateInfo(); } else { deselect(); if (!u) popPlaceName(h); }
 }
@@ -681,18 +735,19 @@ async function onClick() {
   if (sel) {
     if (u && u.side !== ACTIVE && selTargets.includes(u)) {
       busy = true; activate(sel); const a = sel;
-      a.attacked = true; a.moved = true; a.done = true; deselect(); updateUI();
+      a.attacked = true; a.moved = true; a.done = true; deselect(); clearUndo(); updateUI();
       await attack(a, u);
-      busy = false; updateUI(); return;
+      busy = false; updateUI(); updateUndo(); return;
     }
     const k = key(h.c, h.r);
     if (!u && selMoves && selMoves.has(k) && selMoves.get(k).d > 0) {
+      pushUndo('move', sel);
       busy = true; const a = sel; activate(a);
       const d = selMoves.get(k).d, path = pathTo(selMoves, k);
       selMoves = null; selTargets = []; updateUI();
       await animateMove(a, path);
       a.moved = true; a.moveDist = d;
-      busy = false;
+      busy = false; updateUndo();
       if (checkWin()) return;
       select(a);   // kvar som valt, så att det kan vridas
       if (!selTargets.length) a.done = true;
@@ -712,7 +767,7 @@ async function endPlayerTurn() {
     else { turnNo++; startPlayerTurn('P'); }
     return;
   }
-  phase = 'ai'; updateUI();
+  phase = 'ai'; clearUndo(); updateUI();
   await aiTurn();
   if (over) return;
   turnNo++;
@@ -787,7 +842,7 @@ function aiBestPlan(used) {
       const f0 = from ? faceToward(from.c, from.r, e.c, e.r) : of;
       u.c = e.c; u.r = e.r;
       const pos = posValue(u, e.c, e.r, agg);
-      const tgts = e.d <= UT[u.type].fireMove ? targetsFrom(u, e.c, e.r) : [];
+      const tgts = firesAfter(u.type, e.d, e.c, e.r) ? targetsFrom(u, e.c, e.r) : [];
       for (let o = -b; o <= b; o++) {
         u.face = (f0 + o + 6) % 6;
         let atk = 0, tgt = null;
@@ -802,7 +857,7 @@ function aiBestPlan(used) {
 }
 async function aiTurn() {
   resetFlags('A');
-  phase = 'ai'; updateUI();
+  phase = 'ai'; clearUndo(); updateUI();
   await sleep(400);
   const used = new Set();
   let n = 0, fought = false;
@@ -898,6 +953,10 @@ function updateTurnBar() {
   if (!can) return;
   document.getElementById('tLeft').disabled = !canTurnTo(sel, (sel.face + 1) % 6);
   document.getElementById('tRight').disabled = !canTurnTo(sel, (sel.face + 5) % 6);
+  const sq = document.getElementById('tSquare');
+  sq.hidden = !canSquare(sel);
+  sq.textContent = sel.square ? '▣ Bryt fyrkant' : '▣ Bilda fyrkant';
+  sq.disabled = phase === 'player' && (sel.moved || sel.moveDist > 0 || (sel.activated && !sel.byTurn) || !canAct(sel));
 }
 // Mobil: kompakt rad under kartan med medaljer, order och nästa-knapp
 function miniMedals(side) {
@@ -927,6 +986,7 @@ function updateInfo() {
     h += `<br><b>${nameOf(u)}</b> – styrka ${u.str}/${T.str}, rörelse ${T.move}, räckvidd ${T.dice.length}`;
     const sup = supportOf(u);
     if (sup) h += `<br><span style="opacity:.85">Stöd från ${sup === 1 ? 'en granne' : 'två grannar'}: ${Math.round(holdP(sup) * 100)}% chans att stå emot varje ⚑</span>`;
+    if (u.square) h += `<br><span style="opacity:.85">▣ I fyrkant: kan inte gå, lika skydd från alla håll, ${sgn(RULES.square.attack)} tärning när den anfaller.</span>`;
     if (u.type === 'art') h += `<br><span style="opacity:.85">Skjuter över ${hexLevel(c, r) ? 'alla trupper och kullar' : 'trupper på låg mark, men inte över kullar'}.</span>`;
   }
   if (REAL) h += realInfo(c, r);
@@ -936,10 +996,12 @@ function updateInfo() {
   }
   if (phase === 'player' && sel && u && selTargets.includes(u)) {
     const n = diceFor(sel, sel.c, sel.r, u);
-    h += `<br><span style="color:#8a2420"><b>Anfall: ${n} tärningar</b>, ${Math.round(hitP(u.type) * 100)}% träff/tärning (≈${(n * hitP(u.type)).toFixed(1)} träffar)<br>Anfallaren ${aimTxt(sel.face, sel.c, sel.r, c, r)}, ${flankTxt(sel.type, u.face, c, r, sel.c, sel.r)}</span>`;
+    const aTxt = sel.square ? `anfallaren i fyrkant ${sgn(RULES.square.attack)}` : `Anfallaren ${aimTxt(sel.face, sel.c, sel.r, c, r)}`;
+    const dTxt = u.square ? `målet i fyrkant ${sgn(RULES.square.defense + (sel.type === 'cav' ? RULES.square.vsCav : 0))}` : flankTxt(sel.type, u.face, c, r, sel.c, sel.r);
+    h += `<br><span style="color:#8a2420"><b>Anfall: ${n} tärningar</b>, ${Math.round(hitP(u.type) * 100)}% träff/tärning (≈${(n * hitP(u.type)).toFixed(1)} träffar)<br>${aTxt}, ${dTxt}</span>`;
   } else if (phase === 'player' && sel && selMoves && selMoves.has(key(c, r)) && !u) {
     const d = selMoves.get(key(c, r)).d;
-    h += `<br>Flytta hit (${d} steg)${d > UT[sel.type].fireMove ? ' – kan inte skjuta efteråt' : ''}`;
+    h += `<br>Flytta hit (${d} steg)${d > UT[sel.type].fireMove ? ' – kan inte skjuta efteråt' : !firesAfter(sel.type, d, c, r) ? ' – stannar i terrängen och kan inte strida detta drag' : ''}`;
   }
   el.innerHTML = h;
 }
@@ -1054,8 +1116,6 @@ function buildTerrain() {
   }
   if (REAL) drawRealOverlay(g);
   g.strokeStyle = '#8a6d3b'; g.lineWidth = 2; g.strokeRect(3, 3, LW - 6, LH - 6);
-  g.font = `italic 13px ${FONT_B}`; g.fillStyle = 'rgba(60,40,20,.6)';
-  g.textAlign = 'right'; g.fillText('Koalitionen ↑', LW - 10, 13); g.textAlign = 'left'; g.fillText('↓ Kejsarens armé', 10, LH - 4);
 }
 
 // --- Militär symbol (NATO-box) ---
@@ -1098,6 +1158,25 @@ function soldier(x, y, coat, facing, plume = '#fff', kneel = false) {
   // musköt med bajonett
   ctx.strokeStyle = '#6b4a2a'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x + 5 * facing, y - 4); ctx.lineTo(x + 5 * facing, y - 27); ctx.stroke();
   ctx.strokeStyle = '#c8cdd2'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + 5 * facing, y - 27); ctx.lineTo(x + 5 * facing, y - 33); ctx.stroke();
+}
+// Skärmytslare: jägare med långa gevär, en stående och en knästående som siktar
+function rifleman(x, y, coat, facing, plume, kneel) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(facing, 1);
+  const k = kneel ? 7 : 0;
+  ctx.fillStyle = '#3a3026';
+  if (kneel) { ctx.fillRect(-3, -9, 9, 2.6); ctx.fillRect(4, -9, 2.6, 9); ctx.fillRect(-4, -8, 2.6, 8); ctx.fillStyle = '#1c1712'; ctx.fillRect(-6, -2, 4, 2); ctx.fillRect(4, -2, 4, 2); }
+  else { ctx.fillRect(-3, -8, 2.4, 7); ctx.fillRect(0.6, -8, 2.4, 7); ctx.fillStyle = '#1c1712'; ctx.fillRect(-3.3, -2, 2.8, 2); ctx.fillRect(0.4, -2, 2.8, 2); }
+  ctx.fillStyle = coat; ctx.fillRect(-3.5, -17 + k, 7.5, 9.5);
+  ctx.fillStyle = '#1c1712'; ctx.fillRect(-3.5, -10.5 + k, 7.5, 1.6);   // bälte
+  ctx.fillStyle = '#f0c8a0'; ctx.beginPath(); ctx.arc(1, -19.5 + k, 2.5, 0, 7); ctx.fill();
+  ctx.fillStyle = '#1c1712'; ctx.beginPath(); ctx.moveTo(-2.5, -21 + k); ctx.lineTo(4.5, -21 + k); ctx.lineTo(3.8, -25.5 + k); ctx.lineTo(-1.8, -25.5 + k); ctx.fill();
+  ctx.fillStyle = plume; ctx.beginPath(); ctx.arc(0.5, -26.5 + k, 1.6, 0, 7); ctx.fill();
+  // långt gevär i axeln, riktat framåt
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#6b4a2a'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(-1, -15 + k); ctx.lineTo(10, -17.5 + k); ctx.stroke();
+  ctx.strokeStyle = '#3d3d42'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(10, -17.5 + k); ctx.lineTo(25, -20.5 + k); ctx.stroke();
+  ctx.strokeStyle = coat; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(2, -15 + k); ctx.lineTo(9, -16.6 + k); ctx.stroke();   // armen
+  ctx.restore();
 }
 function cannon(x, y, coat, facing, plume) {
   ctx.save(); ctx.translate(x, y); ctx.scale(facing, 1);
@@ -1153,7 +1232,7 @@ function drawPicture(u, x, y) {
   ctx.save(); ctx.beginPath(); ctx.roundRect(x - w / 2 + 2, y - h / 2 + 2, w - 4, h - 4, 5); ctx.clip();
   const facing = Math.cos(faceAngle(u.face) * Math.PI / 180) >= 0 ? 1 : -1, base = y + 9;
   if (u.type === 'inf') { soldier(x - 12, base, col, facing, K.plume); soldier(x, base, col, facing, K.plume); soldier(x + 12, base, col, facing, K.plume); }
-  if (u.type === 'ski') { soldier(x - 11, base - 3, col, facing, K.plume); soldier(x + 10, base + 2, col, facing, K.plume); }   // utspridda skyttar
+  if (u.type === 'ski') { rifleman(x - 14 * facing, base - 2, col, facing, K.plume, false); rifleman(x + 1 * facing, base + 3, col, facing, K.plume, true); }   // två jägare i öppen ordning
   if (u.type === 'art') cannon(x + 4 * facing, base - 1, col, facing, K.plume);
   if (u.type === 'cav') horseman(x, base - 1, col, facing);
   ctx.restore();
@@ -1164,12 +1243,28 @@ function drawUnit(u, x, y) {
   ctx.save();
   if (u.done && (phase === 'player' ? u.side === ACTIVE : phase === 'ai' && u.side === 'A')) ctx.globalAlpha = 0.55;
   const rot = (faceAngle(u.face) + 90) * Math.PI / 180;
+  if (u.square) drawSquareRing(u, x, y);
   if (usePics) drawPicture(u, x, y);
-  else { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); drawBox(u, 0, 0); ctx.restore(); }
+  else { ctx.save(); ctx.translate(x, y); ctx.rotate(u.square ? 0 : rot); drawBox(u, 0, 0); ctx.restore(); }
+  if (u.square) { ctx.restore(); return; }   // fyrkanten har ingen front
   // Pil som visar fronten
   ctx.translate(x, y); ctx.rotate(rot);
   ctx.beginPath(); ctx.moveTo(0, -34); ctx.lineTo(8, -23); ctx.lineTo(-8, -23); ctx.closePath();
   ctx.fillStyle = '#ffd95a'; ctx.fill(); ctx.strokeStyle = sideCol(u.side).dark; ctx.lineWidth = 1.8; ctx.stroke();
+  ctx.restore();
+}
+// Fyrkant: en ram i arméns färg med bajonetter utåt åt alla håll
+function drawSquareRing(u, x, y) {
+  const K = sideCol(u.side), h = 30;
+  ctx.save(); ctx.translate(x, y);
+  ctx.strokeStyle = '#c8cdd2'; ctx.lineWidth = 1.3;
+  for (let i = -2; i <= 2; i++) {
+    const p = i * 12;
+    for (const [ax0, ay0, dx, dy] of [[p, -h, 0, -6], [p, h, 0, 6], [-h, p, -6, 0], [h, p, 6, 0]]) { ctx.beginPath(); ctx.moveTo(ax0, ay0); ctx.lineTo(ax0 + dx, ay0 + dy); ctx.stroke(); }
+  }
+  ctx.strokeStyle = K.dark; ctx.lineWidth = 7; ctx.strokeRect(-h, -h, 2 * h, 2 * h);
+  ctx.strokeStyle = K.main; ctx.lineWidth = 4.5; ctx.strokeRect(-h, -h, 2 * h, 2 * h);
+  ctx.setLineDash([2, 4]); ctx.strokeStyle = '#f4f1e8'; ctx.lineWidth = 2; ctx.strokeRect(-h, -h, 2 * h, 2 * h);
   ctx.restore();
 }
 // Medaljmål: guldton, rörlig kant och en medalj med band i ägarens färg
@@ -1217,9 +1312,10 @@ function render(now) {
       if (e.d === 0) continue;
       const { x, y } = center(e.c, e.r);
       hexPath(ctx, x, y, S - 2);
-      ctx.fillStyle = e.d <= UT[sel.type].fireMove ? 'rgba(255,250,190,.5)' : 'rgba(255,255,255,.28)';
+      const fires = firesAfter(sel.type, e.d, e.c, e.r);
+      ctx.fillStyle = fires ? 'rgba(255,250,190,.5)' : 'rgba(255,255,255,.28)';
       ctx.fill();
-      if (e.d > UT[sel.type].fireMove) { ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(80,60,20,.5)'; ctx.stroke(); ctx.setLineDash([]); }
+      if (!fires) { ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(80,60,20,.5)'; ctx.stroke(); ctx.setLineDash([]); }
     }
   }
   if (hover && !over) {
@@ -1389,8 +1485,13 @@ document.addEventListener('keydown', e => {
   if (e.key === 'e' || e.key === 'E') turnTo(sel ? sel.face - 1 : 0);
   if (e.key === 'Escape') { if (EDIT) { EDIT = null; updateEditBar(); updateUI(); updateInfo(); } else deselect(); }
   if (e.key === 'Enter') endPlayerTurn();
+  if ((e.key === 'z' || e.key === 'Z') && !e.altKey) { e.preventDefault(); undo(); }
+  if (e.key === 'f' || e.key === 'F') toggleSquare();
 });
 document.getElementById('endTurn').onclick = endPlayerTurn;
+document.getElementById('undoBtn').onclick = undo;
+document.getElementById('hUndo').onclick = undo;
+document.getElementById('tSquare').onclick = toggleSquare;
 document.getElementById('hNext').onclick = endPlayerTurn;
 document.getElementById('newGame').onclick = () => { if (!busy && phase !== 'ai') init(); };
 document.getElementById('realMap').onclick = () => { if (!busy && phase !== 'ai') openMapPicker(); };

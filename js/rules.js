@@ -11,13 +11,14 @@ const RULES = {
   "aim": { "straight": 0, "angled": -1, "back": -3 },
   "flank": { "inf": [0, 0, 1, 2], "cav": [0, 1, 2, 3], "art": [0, 1, 1, 0], "ski": [0, 1, 1, 2] },
   "terrain": {
-    "F": { "mod": -1, "cavMod": -1, "blocksLOS": true, "stopsMove": true, "ignoreFlags": 1, "skiExtra": -1 },
-    "T": { "mod": -1, "cavMod": -2, "blocksLOS": true, "stopsMove": true, "ignoreFlags": 1, "skiExtra": 0 },
-    "H": { "mod": -1, "cavMod": -1, "blocksLOS": true, "stopsMove": false, "ignoreFlags": 0, "skiExtra": 0 }
+    "F": { "mod": -1, "cavMod": -1, "blocksLOS": true, "stopsMove": true, "ignoreFlags": 1, "skiExtra": -1, "noFireAfterMove": true },
+    "T": { "mod": -1, "cavMod": -2, "blocksLOS": true, "stopsMove": true, "ignoreFlags": 1, "skiExtra": 0, "noFireAfterMove": true },
+    "H": { "mod": -1, "cavMod": -1, "blocksLOS": true, "stopsMove": false, "ignoreFlags": 0, "skiExtra": 0, "noFireAfterMove": false }
   },
   "faces": { "inf": 2, "cav": 1, "art": 1, "flag": 1, "sabre": 1 },
   "support": { "one": 33, "two": 67 },
   "combat": { "minDice": 1, "cavAdvance": true },
   "battle": { "ordersPer10": 4, "winPer10": 6 },
-  "realMap": { "maxTownPct": 30, "hillPct": 18 }
+  "realMap": { "maxTownPct": 30, "hillPct": 18 },
+  "square": { "attack": -1, "defense": 0, "vsCav": -1 }
 };

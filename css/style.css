@@ -43,6 +43,8 @@ button { font-family:var(--sc); font-size:16px; padding:8px 12px; border-radius:
 button:hover { filter:brightness(1.06); }
 button:disabled { opacity:.45; cursor:default; }
 #endTurn { width:100%; font-size:18px; }
+.endrow { display:flex; gap:6px; } .endrow #endTurn { flex:1; } #undoBtn { white-space:nowrap; }
+#tSquare[hidden] { display:none; }
 .box { background:var(--paper2); border-radius:4px; padding:8px; margin-top:10px; font-size:14px; }
 #info { min-height:64px; }
 #dice .dh { font-size:13px; margin-bottom:5px; }
@@ -123,7 +125,8 @@ details td, details th { border:1px solid rgba(0,0,0,.2); padding:2px 4px; text-
   #wrap { padding:6px; gap:8px; }
   #boardBox { padding:5px; flex-basis:100%; }
   aside { width:100%; }
-  #boxP, #boxA, #status, #orders, #endTurn { display:none; }
+  #boxP, #boxA, #status, #orders, .endrow { display:none; }
+  #hUndo { padding:8px 9px; font-size:17px; }
   #hud { display:flex; align-items:center; gap:6px; margin-top:5px; }
   #hud .hs { display:flex; align-items:center; gap:4px; color:#fff; border-radius:4px; padding:3px 5px; }
   #hud .hs.p { background:linear-gradient(var(--pHi),var(--pLo)); color:var(--pInk); } #hud .hs.a { background:linear-gradient(var(--aHi),var(--aLo)); color:var(--aInk); }

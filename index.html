@@ -14,7 +14,7 @@
 <nav id="viewSwitch" aria-label="Vy"><button type="button" data-view="game" class="on">⚔ Slaget</button><button type="button" data-view="rules">📜 Regelverket <span id="rulesDirty"></span></button></nav>
 <div id="wrap">
   <div id="boardBox"><div id="boardScroll"><canvas id="board"></canvas></div>
-    <div id="turnBar"><button id="tLeft">⟲ Vrid</button><span>Vrid förbandet (Q / E eller högerklick)</span><button id="tRight">Vrid ⟳</button></div>
+    <div id="turnBar"><button id="tLeft">⟲ Vrid</button><span>Vrid förbandet (Q / E eller högerklick)</span><button id="tRight">Vrid ⟳</button><button id="tSquare" title="Infanteri: skydd från alla håll (F)">▣ Bilda fyrkant</button></div>
     <!-- Före slaget: ändra kartan och lägg till förband (js/editor.js) -->
     <div id="editBar" hidden></div>
     <!-- Visas bara på mobil: medaljer, order och nästa-knapp direkt under kartan -->
@@ -22,7 +22,7 @@
       <div class="hs p"><b id="hsp">0</b><span id="hmp"></span></div>
       <div class="hmid"><div id="hstat"></div><div id="hord"></div></div>
       <div class="hs a"><span id="hma"></span><b id="hsa">0</b></div>
-      <button id="hNext">Nästa ⏎</button>
+      <button id="hUndo" title="Ångra">↶</button><button id="hNext">Nästa ⏎</button>
     </div>
   </div>
   <aside>
@@ -32,7 +32,7 @@
     <div class="side a" id="boxA"><div class="top"><span>AI – röda armén</span><b id="sa">0 / 6</b></div><div class="medals" id="ma"></div><div class="mdesc" id="da"></div></div>
     <div id="status"></div>
     <div id="orders"></div>
-    <button id="endTurn">Avsluta drag ⏎</button>
+    <div class="row endrow"><button id="undoBtn" title="Ångra senaste flytt eller vridning (Z)">↶ Ångra</button><button id="endTurn">Avsluta drag ⏎</button></div>
     <label class="switch"><input type="checkbox" id="picToggle"><span class="track"></span><span>Bilder istället för militära symboler</span></label>
     <div class="box" id="info">Håll muspekaren över en hexagon.</div>
     <div class="box" id="dice"><div class="dh">Tärningar visas här.</div></div>
@@ -47,6 +47,9 @@
       <p><b>Riktning:</b> Den gula pilen visar åt vilket håll förbandet står. Det vänder sig dit det går och kan dessutom vridas varje drag (kavalleri längre än övriga). Vrid med knapparna, Q/E eller högerklick på en hex. Bara att vrida kostar en order. Efter ett anfall går det inte att vrida.</p>
       <p>Anfallaren får bonus när den står vänd rakt mot målet och avdrag när den är vinklad eller bakvänd. Målet tar mest skada i <b>ryggen</b>, lite mindre i <b>bakre flanken</b>, ännu mindre i <b>främre flanken</b> och minst <b>framifrån</b>.</p>
       <p><b>Kanoner:</b> Artilleri skjuter över trupper och kullar på samma nivå eller lägre. Från låg mark går det över trupper på låg mark. Från en kulle går det över alla trupper och kullar. Skog och byar skymmer alltid.</p>
+      <p><b>Fyrkant:</b> Infanteri kan bilda fyrkant (▣ under kartan eller F). Det kostar en order och är förbandets hela drag, likaså att bryta den. I fyrkant står förbandet still, träffas aldrig i flanken eller ryggen och kavalleri har det svårare mot det – men det slår svagare när det anfaller.</p>
+      <p><b>Skog och byar:</b> Ett förband som går in i skog eller by får inte strida samma drag.</p>
+      <p><b>Ångra:</b> Flyttar och vridningar kan ångras (↶ eller Z) fram till nästa anfall.</p>
       <p><b>Skärmytslare:</b> Lätt infanteri med låg styrka som skjuter långt, rör sig snabbt och är extra svåra att träffa i skog.</p>
       <p><b>Före slaget:</b> Under kartan kan du ändra terrängen (även lägga broar på vatten och flytta medaljmål) och lägga till eller ta bort förband för båda sidor.</p>
       <p><b>Slumpad karta:</b> Om terrängen gynnar en sida får den sidan lite färre trupper.</p>

@@ -2,13 +2,16 @@
 
 Ett turordningsbaserat napoleonskt fältslag på hexkarta – mot datorn eller mot en vän vid samma skärm – som spelas direkt i webbläsaren. Version 0.2.
 
-**Spela:** öppna `index.html` i en webbläsare (ingen installation behövs).
+**Spela:** https://itggot-emil-willbas.github.io/nap1800/ (fungerar även i mobilen), eller öppna `index.html` i en webbläsare.
 
 **Utveckla regler:** starta `python3 dev_server.py` och öppna http://localhost:8765. Under **📜 Regelverket** finns alla regelvärden som tabeller. Ändringar gäller direkt i slaget som pågår, och knappen *Spara & pusha till GitHub* skriver `js/rules.js`, committar den och pushar. Servern lyssnar bara lokalt och rör ingen annan fil.
 
 - Startskärm: snabbstart, verklig plats, anpassat slag, åtta historiska slag (Jena, Eylau, Friedland, Waterloo, Austerlitz, Borodino, Wagram, Leipzig) i tre storlekar och en kort genomgång av grunderna
 - Spela mot datorn eller två spelare på samma skärm, och välj arméernas färger
 - Före slaget kan kartan ändras (terräng, vatten, broar, medaljmål) och förband läggas till eller tas bort fritt
+- Infanteri kan bilda fyrkant: skydd från alla håll och svårt för kavalleri, men svagare anfall. Att bilda eller bryta den tar förbandets drag
+- Ångra flyttar och vridningar fram till nästa anfall
+- Ett förband som går in i skog eller by får inte strida samma drag
 - Skärmytslare: lätt infanteri med låg styrka, lång räckvidd, god rörlighet och extra skydd i skog
 - Ny slumpad, osymmetrisk karta varje slag (skog, kullar, byar, floder med broar). Sidan som gynnas av terrängen får färre trupper
 - Större kartor och valfritt antal infanteri, kavalleri och artilleri

@@ -25,7 +25,7 @@ function updateEditBar() {
     h += `<div class="erow brushes">` + UNIT_KEYS.map(t =>
       `<button type="button" data-etype="${t}" class="${editUnitType === t ? 'on' : ''}"><canvas class="eui" data-type="${t}" width="112" height="88"></canvas><span>${UNIT_NAMES[t]}</span></button>`).join('') +
       `<button type="button" data-etype="erase" class="${editUnitType === 'erase' ? 'on' : ''}"><span class="ebig">🗑</span><span>Ta bort</span></button></div>`;
-    h += `<p class="ehint">Klicka på en tom ruta för att ställa dit ett förband – var som helst på land. Order och segergräns följer den största armén.</p>`;
+    h += `<p class="ehint">Klicka på en tom ruta för att ställa dit ett förband – var som helst på land. Klicka på ett förband för att vrida det. Order och segergräns följer den största armén.</p>`;
   }
   editBar.innerHTML = h;
   editBar.querySelectorAll('canvas.ebi').forEach(cv => {
@@ -85,6 +85,7 @@ function editAt(h, drag) {
     if (u) { units.splice(units.indexOf(u), 1); setOrdersAndWin(); updateEditBar(); updateUI(); updateInfo(); }
     return;
   }
+  if (u && !drag) { u.face = u.face0 = (u.face + 5) % 6; updateInfo(); return; }   // klick på förband vrider det
   if (u || '~'.includes(t0)) { if (!drag && !u) pop(c, r, 'Inte på vatten', '#7a1010'); return; }
   units.push(mkUnit(EDIT.side, EDIT.type, c, r));
   setOrdersAndWin(); updateEditBar(); updateUI(); updateInfo();
@@ -92,10 +93,16 @@ function editAt(h, drag) {
 
 canvas.addEventListener('mousedown', e => {
   if (!EDIT || phase !== 'deploy' || e.button !== 0) return;
-  painting = true; editAt(pickHex(e), false);
+  painting = true; pushUndo('edit'); editAt(pickHex(e), false);
 });
 canvas.addEventListener('mousemove', e => {
   // Dra för att måla terräng eller ta bort flera förband (inte för att ställa ut förband)
   if (painting && EDIT && (e.buttons & 1) && (EDIT.mode === 'terrain' ? EDIT.t !== 'obj' : EDIT.type === 'erase')) editAt(pickHex(e), true);
 });
-window.addEventListener('mouseup', () => { painting = false; });
+// Ändrade klicket/draget ingenting tas ångra-steget bort igen
+const sameState = s0 => s0.MAP.join() === MAP.join() && JSON.stringify(s0.OBJ) === JSON.stringify(OBJECTIVES) &&
+  JSON.stringify(s0.units.map(u => [u.id, u.c, u.r, u.face])) === JSON.stringify(units.map(u => [u.id, u.c, u.r, u.face]));
+window.addEventListener('mouseup', () => {
+  if (painting && undoStack.length && sameState(undoStack[undoStack.length - 1])) { undoStack.pop(); updateUndo(); }
+  painting = false;
+});
