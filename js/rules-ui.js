@@ -243,7 +243,8 @@ function drawFacingDiagram() {
 // null = vet inte än, false = ingen utvecklingsserver, annars { branch }
 let rulesServer = null;
 async function detectServer() {
-  if (!/^https?:$/.test(location.protocol)) { rulesServer = false; }
+  // Utvecklingsservern körs bara lokalt – på GitHub Pages och från fil finns den inte
+  if (!/^https?:$/.test(location.protocol) || !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { rulesServer = false; }
   else {
     try { const r = await fetch('/api/ping', { cache: 'no-store' }); const j = await r.json(); rulesServer = j.ok ? j : false; } catch (e) { rulesServer = false; }
   }
