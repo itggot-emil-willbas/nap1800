@@ -9,7 +9,7 @@ const RULES = {
     "ski": { "str": 2, "move": 3, "fireMove": 2, "turn": 2, "dice": [2, 1, 1] }
   },
   "aim": { "straight": 0, "angled": -1, "back": -3 },
-  "flank": { "inf": [0, 0, 1, 2], "cav": [0, 1, 2, 3], "art": [0, 1, 1, 0], "ski": [0, 1, 1, 2] },
+  "flank": { "inf": [0, 0, 1, 2], "cav": [0, 0, 1, 2], "art": [0, 0, 0, 0], "ski": [0, 1, 1, 2] },
   "terrain": {
     "F": { "mod": -1, "cavMod": -1, "blocksLOS": true, "stopsMove": true, "ignoreFlags": 1, "skiExtra": -1, "noFireAfterMove": true },
     "T": { "mod": -1, "cavMod": -2, "blocksLOS": true, "stopsMove": true, "ignoreFlags": 1, "skiExtra": 0, "noFireAfterMove": true },
