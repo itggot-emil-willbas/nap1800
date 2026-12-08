@@ -227,7 +227,7 @@ const PALETTE = {
   blue: { n: 'Blå', adj: 'Blått', def: 'blå', hi: '#4468b8', lo: '#253f80', main: '#2f4f9a', edge: '#d7e0f7', dark: '#1c2f66', rgb: '47,79,154', plume: '#d63a2e', ink: '#fff', pip: '#ffe7a0' },
   red: { n: 'Röd', adj: 'Rött', def: 'röda', hi: '#c4473f', lo: '#8a2722', main: '#a8322d', edge: '#f6d6c8', dark: '#661512', rgb: '168,50,45', plume: '#ffffff', ink: '#fff', pip: '#ffe7a0' },
   green: { n: 'Grön', adj: 'Grönt', def: 'gröna', hi: '#45904f', lo: '#1f5a2a', main: '#2e7038', edge: '#d4ecd6', dark: '#123d1a', rgb: '46,112,56', plume: '#f2d24a', ink: '#fff', pip: '#ffe7a0' },
-  white: { n: 'Vit', adj: 'Vitt', def: 'vita', hi: '#ffffff', lo: '#dcd6c6', main: '#f4f1e8', edge: '#2b2116', dark: '#2b2116', rgb: '120,112,90', plume: '#a8322d', ink: '#2b2116', pip: '#8a6a14', light: true },
+  white: { n: 'Vit', adj: 'Vitt', def: 'vita', hi: '#ffffff', lo: '#dcd6c6', main: '#f4f1e8', edge: '#2b2116', dark: '#2b2116', rgb: '120,112,90', plume: '#a8322d', ink: '#2b2116', pip: '#8a6a14', light: true, trim: '#8e949b', card: '#56616d' },
   black: { n: 'Svart', adj: 'Svart', def: 'svarta', hi: '#55555c', lo: '#1d1d22', main: '#2e2e33', edge: '#d0d0d6', dark: '#000', rgb: '46,46,51', plume: '#e8e0c8', ink: '#fff', pip: '#ffe7a0' },
   orange: { n: 'Orange', adj: 'Orange', def: 'orange', hi: '#e68f36', lo: '#a3561a', main: '#c46f22', edge: '#fbe1c4', dark: '#5a2f0a', rgb: '196,111,34', plume: '#2f4f9a', ink: '#fff', pip: '#fff3c0' },
   purple: { n: 'Lila', adj: 'Lila', def: 'lila', hi: '#8a5bb0', lo: '#4f2c70', main: '#6a4190', edge: '#ead8f6', dark: '#2c1342', rgb: '106,65,144', plume: '#f2d24a', ink: '#fff', pip: '#ffe7a0' },
@@ -1149,12 +1149,14 @@ function drawPips(u, x, y, on, off) {
   }
 }
 // --- Bilder ---
+// Byxor och korsbälten: vita, utom för ljusa arméer (vit uniform) där de blir grå. Sätts av drawPicture.
+let picTrim = '#f4f1e8';
 function soldier(x, y, coat, facing, plume = '#fff', kneel = false) {
   // y = fötternas nivå
-  ctx.fillStyle = '#f4f1e8'; ctx.fillRect(x - 3, y - 8, 2.4, 7); ctx.fillRect(x + 0.6, y - 8, 2.4, 7);
+  ctx.fillStyle = picTrim; ctx.fillRect(x - 3, y - 8, 2.4, 7); ctx.fillRect(x + 0.6, y - 8, 2.4, 7);
   ctx.fillStyle = '#1c1712'; ctx.fillRect(x - 3.3, y - 2, 2.8, 2); ctx.fillRect(x + 0.4, y - 2, 2.8, 2);
   ctx.fillStyle = coat; ctx.fillRect(x - 4, y - 17, 8, 10);
-  ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x - 4, y - 17); ctx.lineTo(x + 4, y - 9); ctx.moveTo(x + 4, y - 17); ctx.lineTo(x - 4, y - 9); ctx.stroke();
+  ctx.strokeStyle = picTrim; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x - 4, y - 17); ctx.lineTo(x + 4, y - 9); ctx.moveTo(x + 4, y - 17); ctx.lineTo(x - 4, y - 9); ctx.stroke();
   ctx.fillStyle = '#f0c8a0'; ctx.beginPath(); ctx.arc(x, y - 19.5, 2.6, 0, 7); ctx.fill();
   ctx.fillStyle = '#1c1712'; ctx.fillRect(x - 3, y - 27, 6, 5.5);
   ctx.fillStyle = plume; ctx.fillRect(x - 1, y - 30, 2, 3);
@@ -1217,7 +1219,7 @@ function horseman(x, y, coat, facing) {
   // sadel/schabrak
   ctx.fillStyle = coat; ctx.fillRect(-5, -9, 9, 5);
   // ryttare
-  ctx.fillStyle = '#f4f1e8'; ctx.fillRect(-1.5, -10, 2.4, 7);
+  ctx.fillStyle = picTrim; ctx.fillRect(-1.5, -10, 2.4, 7);
   ctx.fillStyle = coat; ctx.fillRect(-3, -19, 6.5, 10);
   ctx.fillStyle = '#f0c8a0'; ctx.beginPath(); ctx.arc(0.5, -21.5, 2.5, 0, 7); ctx.fill();
   ctx.fillStyle = '#c9a23a'; ctx.beginPath(); ctx.arc(0.5, -23.5, 3, Math.PI, 0); ctx.fill();
@@ -1230,8 +1232,9 @@ function drawPicture(u, x, y) {
   const w = 50, h = 44, K = sideCol(u.side), col = K.main;
   ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.roundRect(x - w / 2 + 2, y - h / 2 + 3, w, h, 7); ctx.fill();
   // Ljusa uniformer (vit armé) syns bättre mot en mörkare bakgrund
-  const g = ctx.createRadialGradient(x, y - 6, 4, x, y, 30);
-  if (K.light) { g.addColorStop(0, '#8d97a3'); g.addColorStop(1, '#5c6672'); } else { g.addColorStop(0, '#fbf3dc'); g.addColorStop(1, '#e2d2a6'); }
+  let g = K.card;   // ljusa arméer: helfärgad mörk bakgrund
+  if (!g) { g = ctx.createRadialGradient(x, y - 6, 4, x, y, 30); g.addColorStop(0, '#fbf3dc'); g.addColorStop(1, '#e2d2a6'); }
+  picTrim = K.trim || '#f4f1e8';
   ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, 7); ctx.fill();
   if (K.light) { ctx.strokeStyle = K.dark; ctx.lineWidth = 5; ctx.stroke(); }
   ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.stroke();
