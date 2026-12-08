@@ -25,7 +25,7 @@ function updateEditBar() {
     h += `<div class="erow brushes">` + UNIT_KEYS.map(t =>
       `<button type="button" data-etype="${t}" class="${editUnitType === t ? 'on' : ''}"><canvas class="eui" data-type="${t}" width="112" height="88"></canvas><span>${UNIT_NAMES[t]}</span></button>`).join('') +
       `<button type="button" data-etype="erase" class="${editUnitType === 'erase' ? 'on' : ''}"><span class="ebig">🗑</span><span>Ta bort</span></button></div>`;
-    h += `<p class="ehint">Klicka på en tom ruta för att ställa dit ett förband – var som helst på land. Klicka på ett förband för att vrida det. Order och segergräns följer den största armén.</p>`;
+    h += `<p class="ehint">Klicka på en tom ruta i sidans uppställningsområde (de tre första raderna) för att ställa dit ett förband. Klicka på ett förband för att välja det, klicka igen för att vrida det och på en tom ruta för att flytta det. Order och segergräns följer den största armén.</p>`;
   }
   editBar.innerHTML = h;
   editBar.querySelectorAll('canvas.ebi').forEach(cv => {
@@ -86,8 +86,16 @@ function editAt(h, drag) {
     if (u) { units.splice(units.indexOf(u), 1); setOrdersAndWin(); updateEditBar(); updateUI(); updateInfo(); }
     return;
   }
-  if (u && !drag) { u.face = u.face0 = (u.face + 5) % 6; updateInfo(); return; }   // klick på förband vrider det
-  if (u || '~'.includes(t0)) { if (!drag && !u) pop(c, r, 'Inte på vatten', '#7a1010'); return; }
+  if (drag) return;
+  // Klick på förband: välj det, eller vrid det om det redan är valt (byter aldrig plats)
+  if (u) { if (u === sel) u.face = u.face0 = (u.face + 5) % 6; else sel = u; updateInfo(); return; }
+  // Valt förband flyttas till en tom ruta i den egna uppställningszonen; utanför avmarkeras det
+  if (sel) {
+    if (inZone(sel.side, c, r)) { sel.c = c; sel.r = r; }
+    sel = null; updateInfo(); return;
+  }
+  if (t0 === '~') { pop(c, r, 'Inte på vatten', '#7a1010'); return; }
+  if (!inZone(EDIT.side, c, r)) { pop(c, r, 'Bara i de tre första raderna', '#7a1010'); return; }
   units.push(mkUnit(EDIT.side, EDIT.type, c, r));
   setOrdersAndWin(); updateEditBar(); updateUI(); updateInfo();
 }

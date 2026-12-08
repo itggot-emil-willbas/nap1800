@@ -722,7 +722,7 @@ function onDeployClick(h) {
   const u = unitAt(h.c, h.r);
   if (sel) {
     if (u === sel) { turnTo(sel.face - 1); return; }   // klick/tryck på valt förband vrider det medurs
-    if (u && u.side === ACTIVE) { pushUndo('swap', sel); [u.c, u.r, sel.c, sel.r] = [sel.c, sel.r, u.c, u.r]; updateInfo(); return; }
+    if (u && u.side === ACTIVE) { sel = u; updateInfo(); return; }   // annat eget förband: välj det (byter inte plats)
     if (!u && inZone(ACTIVE, h.c, h.r)) { pushUndo('place', sel); sel.c = h.c; sel.r = h.r; updateInfo(); return; }
   }
   if (u && u.side === ACTIVE) { sel = u; updateInfo(); } else { deselect(); if (!u) popPlaceName(h); }
@@ -937,7 +937,7 @@ function updateUI() {
     o.innerHTML = 'Order: ' + Array.from({ length: ORDERS }, (_, i) => `<span class="tok ${i < ordersLeft ? '' : 'used'}"></span>`).join('');
   } else if (phase === 'deploy') {
     o.innerHTML = EDIT ? 'Klicka på kartan för att ' + (EDIT.mode === 'terrain' ? 'ändra terrängen.' : EDIT.type === 'erase' ? 'ta bort förband.' : 'lägga till förband.')
-      : 'Klicka på ett förband och sedan på en ruta i det markerade området (eller på ett annat förband för att byta plats).';
+      : 'Klicka på ett förband och sedan på en ruta i det markerade området för att flytta det. Klicka på förbandet igen för att vrida det.';
   } else o.innerHTML = '&nbsp;';
   for (const id of ['endTurn', 'hNext']) {
     const btn = document.getElementById(id);
@@ -995,7 +995,7 @@ function updateInfo() {
   if (REAL) h += realInfo(c, r);
   if (phase === 'deploy' && sel) {
     if (!u && inZone(ACTIVE, c, r)) h += '<br>Klicka för att placera här.';
-    else if (u && u.side === ACTIVE && u !== sel) h += '<br>Klicka för att byta plats.';
+    else if (u && u.side === ACTIVE && u !== sel) h += '<br>Klicka för att välja det här förbandet.';
   }
   if (phase === 'player' && sel && u && selTargets.includes(u)) {
     const n = diceFor(sel, sel.c, sel.r, u);
@@ -1202,7 +1202,7 @@ function cannon(x, y, coat, facing, plume) {
   // liten kanonjär
   soldier(x - 15 * facing, y + 6, coat, -facing, plume);
 }
-function horseman(x, y, coat, facing) {
+function horseman(x, y, coat, facing, K) {
   ctx.save(); ctx.translate(x, y); ctx.scale(facing, 1);
   const horse = '#5b3a22';
   ctx.strokeStyle = horse; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
@@ -1216,16 +1216,27 @@ function horseman(x, y, coat, facing) {
   ctx.beginPath(); ctx.moveTo(7, -8); ctx.lineTo(12, -16); ctx.lineTo(15, -14); ctx.lineTo(11, -3); ctx.closePath(); ctx.fill();
   ctx.beginPath(); ctx.ellipse(15.5, -15, 4.5, 2.4, 0.5, 0, 7); ctx.fill();
   ctx.fillStyle = '#2a1a0e'; ctx.beginPath(); ctx.moveTo(11, -17); ctx.lineTo(8, -10); ctx.lineTo(10, -10); ctx.fill();
-  // sadel/schabrak
-  ctx.fillStyle = coat; ctx.fillRect(-5, -9, 9, 5);
-  // ryttare
-  ctx.fillStyle = picTrim; ctx.fillRect(-1.5, -10, 2.4, 7);
-  ctx.fillStyle = coat; ctx.fillRect(-3, -19, 6.5, 10);
+  // Schabrak: mörkt med kant i uppslagsfärgen för ljusa arméer, annars rockfärg med guldkant
+  const facingCol = K ? K.plume : '#fff';
+  ctx.fillStyle = K && K.light ? '#3d4652' : coat; ctx.fillRect(-6, -9, 11, 5.5);
+  ctx.fillStyle = K && K.light ? facingCol : '#c9a23a'; ctx.fillRect(-6, -4.5, 11, 1.2);
+  // ryttare: byxor, höga svarta stövlar
+  ctx.fillStyle = picTrim; ctx.fillRect(-1.5, -11, 2.6, 5);
+  ctx.fillStyle = '#1c1712'; ctx.fillRect(-1.8, -6.5, 3, 4.5); ctx.fillRect(-1.8, -2.6, 4.2, 1.4);
+  // rock med uppslag, korsbälte och epålett
+  ctx.fillStyle = coat; ctx.fillRect(-3, -19, 6.5, 9);
+  ctx.fillStyle = facingCol; ctx.fillRect(1.6, -19, 1.9, 9);                 // uppslag/plastron
+  ctx.fillStyle = '#1c1712'; ctx.fillRect(-3, -11.5, 6.5, 1.4);              // midjebälte
+  ctx.strokeStyle = picTrim === '#f4f1e8' ? '#e8e2d0' : '#6b7178'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(-3, -19); ctx.lineTo(3.5, -11.5); ctx.stroke();   // korsbälte
+  ctx.fillStyle = '#e0b23a'; ctx.beginPath(); ctx.ellipse(-2.2, -18.6, 2, 1.1, 0, 0, 7); ctx.fill();   // epålett
   ctx.fillStyle = '#f0c8a0'; ctx.beginPath(); ctx.arc(0.5, -21.5, 2.5, 0, 7); ctx.fill();
   ctx.fillStyle = '#c9a23a'; ctx.beginPath(); ctx.arc(0.5, -23.5, 3, Math.PI, 0); ctx.fill();
   ctx.fillStyle = '#1c1712'; ctx.beginPath(); ctx.moveTo(-2.5, -24); ctx.quadraticCurveTo(-7, -25, -9, -18); ctx.lineTo(-6, -21); ctx.fill();
-  // sabel
-  ctx.strokeStyle = '#d8dde2'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(3, -16); ctx.quadraticCurveTo(9, -24, 10, -31); ctx.stroke();
+  // sabel: stålblad med mörk kant och mässingsfäste
+  ctx.strokeStyle = '#59616a'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(3, -16); ctx.quadraticCurveTo(9, -24, 10, -31); ctx.stroke();
+  ctx.strokeStyle = '#c3cad1'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(3, -16); ctx.quadraticCurveTo(9, -24, 10, -31); ctx.stroke();
+  ctx.fillStyle = '#c9a23a'; ctx.beginPath(); ctx.arc(3.2, -15.6, 1.7, 0, 7); ctx.fill();
   ctx.restore();
 }
 function drawPicture(u, x, y) {
@@ -1243,7 +1254,7 @@ function drawPicture(u, x, y) {
   if (u.type === 'inf') { soldier(x - 12, base, col, facing, K.plume); soldier(x, base, col, facing, K.plume); soldier(x + 12, base, col, facing, K.plume); }
   if (u.type === 'ski') { rifleman(x - 14 * facing, base - 2, col, facing, K.plume, false); rifleman(x + 1 * facing, base + 3, col, facing, K.plume, true); }   // två jägare i öppen ordning
   if (u.type === 'art') cannon(x + 4 * facing, base - 1, col, facing, K.plume);
-  if (u.type === 'cav') horseman(x, base - 1, col, facing);
+  if (u.type === 'cav') horseman(x, base - 1, col, facing, K);
   ctx.restore();
   ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(x - w / 2 + 3, y + h / 2 - 11, w - 6, 8, 3); ctx.fill();
   drawPips(u, x, y + h / 2 - 7, K.pip, K.ink === '#fff' ? 'rgba(255,255,255,.25)' : 'rgba(0,0,0,.15)');
