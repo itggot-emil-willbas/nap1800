@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Utvecklingsserver för Örnar & Kanoner.
+"""Utvecklingsserver för Napoleonic Hex General.
 
 Serverar spelet på http://localhost:8765 och låter spelets regelvy (📜 Regelverket)
 spara js/rules.js och pusha ändringen till GitHub.
@@ -20,7 +20,7 @@ import sys
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
 ROOT = os.path.dirname(os.path.abspath(__file__))
 RULES_FILE = 'js/rules.js'
-HEADER = """// Regelverket för Örnar & Kanoner. Alla siffror som styr striden finns här.
+HEADER = """// Regelverket för Napoleonic Hex General. Alla siffror som styr striden finns här.
 // Ändra helst i spelets regelvy (📜 Regelverket). Körs spelet med `python3 dev_server.py`
 // kan regelvyn spara filen och pusha den till GitHub direkt.
 """
@@ -130,7 +130,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 if __name__ == '__main__':
     server = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
-    print(f'Örnar & Kanoner körs på http://localhost:{PORT}  (Ctrl+C avslutar)')
+    print(f'Napoleonic Hex General körs på http://localhost:{PORT}  (Ctrl+C avslutar)')
     try:
         server.serve_forever()
     except KeyboardInterrupt:

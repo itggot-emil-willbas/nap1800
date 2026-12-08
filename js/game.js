@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = '0.2';
+const VERSION = '0.3';
 // ---------- Konstanter ----------
 // Hexagonens radie och bredd i pixlar, samt marginal runt kartan
 const S = 40, SQ3 = Math.sqrt(3), W = SQ3 * S, PAD = 14;
@@ -227,7 +227,7 @@ const PALETTE = {
   blue: { n: 'Blå', adj: 'Blått', def: 'blå', hi: '#4468b8', lo: '#253f80', main: '#2f4f9a', edge: '#d7e0f7', dark: '#1c2f66', rgb: '47,79,154', plume: '#d63a2e', ink: '#fff', pip: '#ffe7a0' },
   red: { n: 'Röd', adj: 'Rött', def: 'röda', hi: '#c4473f', lo: '#8a2722', main: '#a8322d', edge: '#f6d6c8', dark: '#661512', rgb: '168,50,45', plume: '#ffffff', ink: '#fff', pip: '#ffe7a0' },
   green: { n: 'Grön', adj: 'Grönt', def: 'gröna', hi: '#45904f', lo: '#1f5a2a', main: '#2e7038', edge: '#d4ecd6', dark: '#123d1a', rgb: '46,112,56', plume: '#f2d24a', ink: '#fff', pip: '#ffe7a0' },
-  white: { n: 'Vit', adj: 'Vitt', def: 'vita', hi: '#fbf8ee', lo: '#d2cab4', main: '#e3dcc6', edge: '#6b5f45', dark: '#4a4232', rgb: '150,140,110', plume: '#a8322d', ink: '#3b2f1c', pip: '#8a6a14' },
+  white: { n: 'Vit', adj: 'Vitt', def: 'vita', hi: '#ffffff', lo: '#dcd6c6', main: '#f4f1e8', edge: '#2b2116', dark: '#2b2116', rgb: '120,112,90', plume: '#a8322d', ink: '#2b2116', pip: '#8a6a14', light: true },
   black: { n: 'Svart', adj: 'Svart', def: 'svarta', hi: '#55555c', lo: '#1d1d22', main: '#2e2e33', edge: '#d0d0d6', dark: '#000', rgb: '46,46,51', plume: '#e8e0c8', ink: '#fff', pip: '#ffe7a0' },
   orange: { n: 'Orange', adj: 'Orange', def: 'orange', hi: '#e68f36', lo: '#a3561a', main: '#c46f22', edge: '#fbe1c4', dark: '#5a2f0a', rgb: '196,111,34', plume: '#2f4f9a', ink: '#fff', pip: '#fff3c0' },
   purple: { n: 'Lila', adj: 'Lila', def: 'lila', hi: '#8a5bb0', lo: '#4f2c70', main: '#6a4190', edge: '#ead8f6', dark: '#2c1342', rgb: '106,65,144', plume: '#f2d24a', ink: '#fff', pip: '#ffe7a0' },
@@ -554,7 +554,10 @@ async function attack(a, d) {
     }
     for (let i = 0; i < flags; i++) {
       const dest = retreatHex(d);
-      if (dest) { await animateMove(d, [dest], true); retreated = true; }
+      if (dest) {
+        await animateMove(d, [dest], true); retreated = true;
+        if (!d.square) d.face = d.face0 = faceToward(d.c, d.r, a.c, a.r);   // backar undan med fronten mot anfallaren
+      }
       else {
         d.str--; pop(d.c, d.r, '−1', '#ff5a3c');
         log(`${nameOf(d)} kan inte retirera och förlorar styrka`, d.side);
@@ -1126,7 +1129,7 @@ function drawBox(u, x, y) {
   const K = sideCol(u.side);
   grd.addColorStop(0, K.hi); grd.addColorStop(1, K.lo);
   ctx.fillStyle = grd; ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, 5); ctx.fill();
-  ctx.strokeStyle = K.edge; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.strokeStyle = K.edge; ctx.lineWidth = K.light ? 2.4 : 1.2; ctx.stroke();
   const sw = 26, sh = 15, sx = x - sw / 2, sy = y - h / 2 + 4;
   ctx.strokeStyle = K.ink; ctx.lineWidth = 1.6;
   if (u.type === 'ski') ctx.setLineDash([4, 3]);   // lätt infanteri: streckad ram
@@ -1226,8 +1229,11 @@ function horseman(x, y, coat, facing) {
 function drawPicture(u, x, y) {
   const w = 50, h = 44, K = sideCol(u.side), col = K.main;
   ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.roundRect(x - w / 2 + 2, y - h / 2 + 3, w, h, 7); ctx.fill();
-  const g = ctx.createRadialGradient(x, y - 6, 4, x, y, 30); g.addColorStop(0, '#fbf3dc'); g.addColorStop(1, '#e2d2a6');
+  // Ljusa uniformer (vit armé) syns bättre mot en mörkare bakgrund
+  const g = ctx.createRadialGradient(x, y - 6, 4, x, y, 30);
+  if (K.light) { g.addColorStop(0, '#8d97a3'); g.addColorStop(1, '#5c6672'); } else { g.addColorStop(0, '#fbf3dc'); g.addColorStop(1, '#e2d2a6'); }
   ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, 7); ctx.fill();
+  if (K.light) { ctx.strokeStyle = K.dark; ctx.lineWidth = 5; ctx.stroke(); }
   ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.stroke();
   ctx.save(); ctx.beginPath(); ctx.roundRect(x - w / 2 + 2, y - h / 2 + 2, w - 4, h - 4, 5); ctx.clip();
   const facing = Math.cos(faceAngle(u.face) * Math.PI / 180) >= 0 ? 1 : -1, base = y + 9;
@@ -1239,15 +1245,24 @@ function drawPicture(u, x, y) {
   ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(x - w / 2 + 3, y + h / 2 - 11, w - 6, 8, 3); ctx.fill();
   drawPips(u, x, y + h / 2 - 7, K.pip, K.ink === '#fff' ? 'rgba(255,255,255,.25)' : 'rgba(0,0,0,.15)');
 }
-function drawUnit(u, x, y) {
+const dimmed = u => u.done && (phase === 'player' ? u.side === ACTIVE : phase === 'ai' && u.side === 'A');
+// noArrow: pilen ritas i ett eget lager ovanpå medaljmålen (drawArrow), så att den aldrig skyms
+function drawUnit(u, x, y, noArrow) {
   ctx.save();
-  if (u.done && (phase === 'player' ? u.side === ACTIVE : phase === 'ai' && u.side === 'A')) ctx.globalAlpha = 0.55;
+  if (dimmed(u)) ctx.globalAlpha = 0.55;
   const rot = (faceAngle(u.face) + 90) * Math.PI / 180;
   if (u.square) drawSquareRing(u, x, y);
   if (usePics) drawPicture(u, x, y);
   else { ctx.save(); ctx.translate(x, y); ctx.rotate(u.square ? 0 : rot); drawBox(u, 0, 0); ctx.restore(); }
-  if (u.square) { ctx.restore(); return; }   // fyrkanten har ingen front
-  // Pil som visar fronten
+  ctx.restore();
+  if (!noArrow) drawArrow(u, x, y);
+}
+// Pil som visar fronten (fyrkanten har ingen front)
+function drawArrow(u, x, y) {
+  if (u.square) return;
+  ctx.save();
+  if (dimmed(u)) ctx.globalAlpha = 0.55;
+  const rot = (faceAngle(u.face) + 90) * Math.PI / 180;
   ctx.translate(x, y); ctx.rotate(rot);
   ctx.beginPath(); ctx.moveTo(0, -34); ctx.lineTo(8, -23); ctx.lineTo(-8, -23); ctx.closePath();
   ctx.fillStyle = '#ffd95a'; ctx.fill(); ctx.strokeStyle = sideCol(u.side).dark; ctx.lineWidth = 1.8; ctx.stroke();
@@ -1294,7 +1309,15 @@ function drawObjective(c, r, now) {
 }
 
 // Huvudloopen: ritar om hela kartan varje bildruta, lager för lager
+// Ett fel i en enskild bildruta får inte stoppa ritandet (då syns bara en tom ruta)
+let renderErr = 0;
 function render(now) {
+  requestAnimationFrame(render);
+  if (!MAP || !units) return;
+  try { renderFrame(now); }
+  catch (e) { if (renderErr++ < 3) showFatal('Ritfel: ' + (e && e.message) + (e && e.stack ? ' – ' + String(e.stack).split('\n')[1] : '')); }
+}
+function renderFrame(now) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.drawImage(terrainLayer, 0, 0, LW, LH);
   // Uppställningszoner
@@ -1322,7 +1345,8 @@ function render(now) {
     const { x, y } = center(hover.c, hover.r);
     hexPath(ctx, x, y, S - 1.5); ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2; ctx.stroke();
   }
-  // Förband
+  // Förband (pilarna ritas efter medaljmålen)
+  const arrows = [];
   for (const u of units) {
     const p = u.ax !== null ? { x: u.ax, y: u.ay } : center(u.c, u.r);
     // Träffat förband skakar en kort stund
@@ -1332,9 +1356,10 @@ function render(now) {
       hexPath(ctx, center(u.c, u.r).x, center(u.c, u.r).y, S - 3);
       ctx.strokeStyle = '#f2c84b'; ctx.lineWidth = 3.5; ctx.stroke();
     }
-    drawUnit(u, p.x, p.y);
+    drawUnit(u, p.x, p.y, true); arrows.push([u, p.x, p.y]);
   }
   for (const [c, r] of OBJECTIVES) drawObjective(c, r, now);
+  for (const [u, x, y] of arrows) drawArrow(u, x, y);
   // Anfallsbara mål och siktlinje till målet under muspekaren
   if (sel && phase === 'player') {
     const pulse = 0.6 + 0.4 * Math.sin(now / 180);
@@ -1384,7 +1409,6 @@ function render(now) {
       ctx.textAlign = 'left'; ctx.globalAlpha = 1;
     }
   }
-  requestAnimationFrame(render);
 }
 
 // Effekter för anfallsanimationen (se attackAnimation)
@@ -1532,5 +1556,8 @@ picToggle.checked = usePics;
 picToggle.onchange = () => { usePics = picToggle.checked; store.set('ornar_pics', usePics ? '1' : '0'); updateEditBar(); };
 
 // init() körs först när realmap.js har laddats (den definierar funktionerna för verkliga kartor)
-window.addEventListener('DOMContentLoaded', () => { init(); requestAnimationFrame(render); });
+window.addEventListener('DOMContentLoaded', () => {
+  requestAnimationFrame(render);
+  try { init(); } catch (e) { showFatal('Startfel: ' + (e && e.message) + (e && e.stack ? ' – ' + String(e.stack).split('\n')[1] : '')); }
+});
 if (document.fonts) document.fonts.ready.then(() => { if (MAP) buildTerrain(); });

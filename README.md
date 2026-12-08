@@ -1,11 +1,12 @@
-# Örnar & Kanoner
+# Napoleonic Hex General
 
-Ett turordningsbaserat napoleonskt fältslag på hexkarta – mot datorn eller mot en vän vid samma skärm – som spelas direkt i webbläsaren. Version 0.2.
+Ett turordningsbaserat napoleonskt fältslag på hexkarta – mot datorn eller mot en vän vid samma skärm – som spelas direkt i webbläsaren. Version 0.3.
 
 **Spela:** https://itggot-emil-willbas.github.io/nap1800/ (fungerar även i mobilen), eller öppna `index.html` i en webbläsare.
 
 **Utveckla regler:** starta `python3 dev_server.py` och öppna http://localhost:8765. Under **📜 Regelverket** finns alla regelvärden som tabeller. Ändringar gäller direkt i slaget som pågår, och knappen *Spara & pusha till GitHub* skriver `js/rules.js`, committar den och pushar. Servern lyssnar bara lokalt och rör ingen annan fil.
 
+- Helskärm i webbläsaren, och på iPhone som app via Dela → "Lägg till på hemskärmen"
 - Startskärm: snabbstart, verklig plats, anpassat slag, åtta historiska slag (Jena, Eylau, Friedland, Waterloo, Austerlitz, Borodino, Wagram, Leipzig) i tre storlekar och en kort genomgång av grunderna
 - Spela mot datorn eller två spelare på samma skärm, och välj arméernas färger
 - Före slaget kan kartan ändras (terräng, vatten, broar, medaljmål) och förband läggas till eller tas bort fritt

@@ -110,6 +110,28 @@ st('menuBtn').onclick = () => { if (!busy && phase !== 'ai') showMenu(); };
 st('ovMenu').onclick = () => { st('overlay').style.display = 'none'; showMenu(); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !startScreen.hidden && units && units.length && !over) hideMenu(); });
 
+// Helskärm. iPhone saknar helskärm för webbsidor – där blir spelet en helskärmsapp
+// via Dela → "Lägg till på hemskärmen" (manifest.webmanifest och apple-meta i index.html).
+const docEl = document.documentElement;
+const fsSupported = !!(docEl.requestFullscreen || docEl.webkitRequestFullscreen);
+const inApp = (window.matchMedia && matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches) || navigator.standalone === true;
+const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+const IOS_HINT = 'På iPhone: tryck på Dela-knappen (fyrkanten med pil) och välj "Lägg till på hemskärmen". Öppna sedan spelet från hemskärmen – då visas det utan adressfält.';
+function toggleFullscreen() {
+  if (isFull()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+  if (fsSupported) {
+    const p = (docEl.requestFullscreen || docEl.webkitRequestFullscreen).call(docEl, { navigationUI: 'hide' });
+    if (p && p.catch) p.catch(() => {});
+  } else { st('fsHint').textContent = IOS_HINT; st('fsHint').hidden = false; if (startScreen.hidden) alert(IOS_HINT); }
+}
+function updateFsButtons() {
+  document.querySelectorAll('.fsBtn').forEach(b => { b.hidden = inApp; b.textContent = isFull() ? '⛶ Lämna helskärm' : '⛶ Helskärm'; });
+}
+document.querySelectorAll('.fsBtn').forEach(b => { b.onclick = toggleFullscreen; });
+document.addEventListener('fullscreenchange', updateFsButtons);
+document.addEventListener('webkitfullscreenchange', updateFsButtons);
+updateFsButtons();
+
 setColors(COLORS);
 TWO_PLAYER = menuTwo;
 window.addEventListener('DOMContentLoaded', showMenu);

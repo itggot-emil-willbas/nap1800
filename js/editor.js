@@ -44,6 +44,7 @@ function updateEditBar() {
 
 editBar.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || phase !== 'deploy') return;
+  sel = null;   // knapparna under kartan avmarkerar valt förband
   if (b.dataset.emode) {
     const m = b.dataset.emode;
     EDIT = EDIT && EDIT.mode === m ? null : m === 'terrain' ? { mode: m, t: editBrush } : { mode: m, side: editUnitSide, type: editUnitType };
@@ -105,4 +106,11 @@ const sameState = s0 => s0.MAP.join() === MAP.join() && JSON.stringify(s0.OBJ) =
 window.addEventListener('mouseup', () => {
   if (painting && undoStack.length && sameState(undoStack[undoStack.length - 1])) { undoStack.pop(); updateUndo(); }
   painting = false;
+});
+
+// Klick utanför kartan (och dess knappar) avmarkerar valt förband
+document.addEventListener('pointerdown', e => {
+  if (!sel || busy || (phase !== 'deploy' && phase !== 'player')) return;
+  if (e.target.closest('#board, #turnBar, #hud, .endrow, #startScreen, #rulesView')) return;
+  deselect(); updateUI();
 });

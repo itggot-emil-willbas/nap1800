@@ -283,7 +283,7 @@ function compactRules(r) {
     .replace(/\{\s+("[^{}]*?)\s+\}/g, (m, g) => '{ ' + g.replace(/\s*\n\s*/g, ' ') + ' }');
 }
 function downloadRules() {
-  const text = `// Regelverket för Örnar & Kanoner. Alla siffror som styr striden finns här.\n// Ändra helst i spelets regelvy (📜 Regelverket). Körs spelet med \`python3 dev_server.py\`\n// kan regelvyn spara filen och pusha den till GitHub direkt.\nconst RULES = ${compactRules(RULES)};\n`;
+  const text = `// Regelverket för Napoleonic Hex General. Alla siffror som styr striden finns här.\n// Ändra helst i spelets regelvy (📜 Regelverket). Körs spelet med \`python3 dev_server.py\`\n// kan regelvyn spara filen och pusha den till GitHub direkt.\nconst RULES = ${compactRules(RULES)};\n`;
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type: 'text/javascript' }));
   a.download = 'rules.js'; a.click();

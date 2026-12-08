@@ -1,4 +1,4 @@
-// Regelverket för Örnar & Kanoner. Alla siffror som styr striden finns här.
+// Regelverket för Napoleonic Hex General. Alla siffror som styr striden finns här.
 // Ändra helst i spelets regelvy (📜 Regelverket). Körs spelet med `python3 dev_server.py`
 // kan regelvyn spara filen och pusha den till GitHub direkt.
 const RULES = {

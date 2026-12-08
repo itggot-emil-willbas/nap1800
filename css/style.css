@@ -12,7 +12,7 @@ body { margin:0; background:#3a3026 radial-gradient(circle at 30% 20%, #4d4032, 
 canvas { display:block; width:100%; height:auto; cursor:pointer; }
 aside { width:330px; background:var(--paper); border-radius:6px; padding:14px 16px; border:3px double #8a6d3b;
         box-shadow:0 8px 30px rgba(0,0,0,.5); }
-h1 { font-family:var(--title); font-weight:normal; font-size:44px; margin:0; line-height:1.15; color:#3b2412; white-space:nowrap; }
+h1 { font-family:var(--title); font-weight:normal; font-size:36px; margin:0; line-height:1.1; color:#3b2412; }
 .sub { font-size:14px; font-style:italic; opacity:.75; margin:2px 0 10px; }
 .side { padding:7px 10px 9px; border-radius:5px; color:#fff; margin-bottom:8px; position:relative; }
 .side.p { background:linear-gradient(var(--pHi),var(--pLo)); color:var(--pInk); } .side.a { background:linear-gradient(var(--aHi),var(--aLo)); color:var(--aInk); }
@@ -280,3 +280,7 @@ button.link { background:none; border:none; box-shadow:none; text-decoration:und
   .stcard { padding:12px 12px 16px; }
   #stScen { grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); }
 }
+#fatal { position:fixed; left:8px; right:8px; bottom:8px; z-index:100; background:#7a1010; color:#fff; font:13px/1.4 system-ui, sans-serif; padding:10px 12px; border-radius:6px; white-space:pre-wrap; box-shadow:0 4px 20px rgba(0,0,0,.5); }
+.fsBtn[hidden] { display:none; }
+.fsBtn.wide { width:100%; margin-top:7px; }
+#fsHint { margin-top:6px; }
