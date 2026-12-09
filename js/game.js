@@ -360,7 +360,7 @@ function startBattle() {
 }
 
 function resetFlags(side) {
-  for (const u of units) if (u.side === side) Object.assign(u, { face0: u.face, byTurn: false, moved: false, moveDist: 0, attacked: false, activated: false, done: false });
+  for (const u of units) if (u.side === side) Object.assign(u, { face0: u.face, byTurn: false, moved: false, moveDist: 0, attacked: false, activated: false, done: false, backStep: false });
 }
 
 // ---------- Regler ----------
@@ -413,11 +413,11 @@ function targetsFrom(u, c, r) {
   return en.filter(e => { const d = hexDist(c, r, e.c, e.r); return d <= rng && dice[d - 1] > 0 && hasLOS(c, r, e.c, e.r, level); });
 }
 // Tärningsavdrag beroende på målets terräng
-// defType: skärmytslare i skog m.m. får extra skydd (RULES.terrain.X.skiExtra)
+// defType: skärmytslare i skog m.m. får extra skydd (RULES.terrain.X.skiExtra); byar skyddar extra mot artilleri (artExtra)
 function terrainMod(attType, ac, ar, dc, dr, defType) {
   const t = ter(dc, dr), R = RULES.terrain[t];
   if (!R || (t === 'H' && ter(ac, ar) === 'H')) return 0;
-  return (attType === 'cav' ? R.cavMod : R.mod) + (defType === 'ski' ? R.skiExtra || 0 : 0);
+  return (attType === 'cav' ? R.cavMod : R.mod) + (defType === 'ski' ? R.skiExtra || 0 : 0) + (attType === 'art' ? R.artExtra || 0 : 0);
 }
 // Riktning: face är ett index i DIRS, 60° mellan varje. Skärmvinkeln är −60° · face.
 const faceAngle = f => -60 * f;
@@ -445,7 +445,9 @@ const aimTxt = (face, ac, ar, dc, dr) => `${AIM_NAME[aimIdx(face, ac, ar, dc, dr
 const flankTxt = (attType, face, dc, dr, ac, ar) => { const s2 = flankSide(face, dc, dr, ac, ar); return `målet träffas ${SIDE_NAME[s2]} ${sgn(flankBonus(attType, s2))}`; };
 // Kortaste vridningen mellan två riktningar, −2 till 3 steg
 const turnDiff = (from, to) => { const d = (to - from + 6) % 6; return d > 3 ? d - 6 : d; };
-function canTurnTo(u, f) { return phase === 'deploy' || (!u.square && Math.abs(turnDiff(u.face0, f)) <= UT[u.type].turn); }
+// Ett steg rakt bakåt: förbandet får sedan vrida sig upp till RULES.move.backStepTurn steg (3 = 180°), oavsett typ
+const turnLimit = u => u.backStep ? Math.max(UT[u.type].turn, RULES.move.backStepTurn) : UT[u.type].turn;
+function canTurnTo(u, f) { return phase === 'deploy' || (!u.square && Math.abs(turnDiff(u.face0, f)) <= turnLimit(u)); }
 // Fyrkant (RULES.square): anfaller åt alla håll med samma värde, och träffas aldrig i flank eller rygg
 function diceFor(a, ac, ar, d) {
   const n = UT[a.type].dice[hexDist(ac, ar, d.c, d.r) - 1] || 0;
@@ -667,7 +669,7 @@ function turnTo(f) {
 function turnToward(h) {
   const want = faceToward(sel.c, sel.r, h.c, h.r);
   if (canTurnTo(sel, want)) { turnTo(want); return; }
-  const m = UT[sel.type].turn * Math.sign(turnDiff(sel.face0, want));
+  const m = turnLimit(sel) * Math.sign(turnDiff(sel.face0, want));
   turnTo(sel.face0 + m);
 }
 function activate(u) { if (!u.activated) { u.activated = true; ordersLeft--; } }
@@ -747,9 +749,10 @@ async function onClick() {
       pushUndo('move', sel);
       busy = true; const a = sel; activate(a);
       const d = selMoves.get(k).d, path = pathTo(selMoves, k);
+      const back = d === 1 && faceToward(a.c, a.r, h.c, h.r) === (a.face + 3) % 6;   // ett steg rakt bakåt
       selMoves = null; selTargets = []; updateUI();
       await animateMove(a, path);
-      a.moved = true; a.moveDist = d;
+      a.moved = true; a.moveDist = d; a.backStep = back;
       busy = false; updateUndo();
       if (checkWin()) return;
       select(a);   // kvar som valt, så att det kan vridas

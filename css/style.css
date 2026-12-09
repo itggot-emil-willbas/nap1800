@@ -121,9 +121,12 @@ details td, details th { border:1px solid rgba(0,0,0,.2); padding:2px 4px; text-
 .mini { display:inline-flex; width:15px; height:15px; border-radius:50%; margin-right:2px; font-style:normal; font-size:9px;
         align-items:center; justify-content:center; color:#5a3d00; border:1px dashed rgba(255,255,255,.55); vertical-align:middle; }
 .mini.kill, .mini.obj { background:radial-gradient(circle at 35% 30%, #fff2b8, #e0b23a 55%, #9a7016); border:1px solid #6b4a0a; }
-@media (max-width: 1080px) {
+/* Mobil och surfplatta (även iPad liggande): kartan tar hela bredden, panelen hamnar under */
+@media (max-width: 1080px), (pointer: coarse) and (max-width: 1400px) {
   #wrap { padding:6px; gap:8px; }
-  #boardBox { padding:5px; flex-basis:100%; }
+  #boardBox { padding:5px; flex-basis:100%; max-width:none !important; }
+  /* kartan fyller bredden men får plats på höjden, så att knapparna under syns */
+  #board { max-width:100% !important; width:auto; max-height:calc(100vh - 150px); margin:0 auto; }
   aside { width:100%; }
   #boxP, #boxA, #status, #orders, .endrow { display:none; }
   #hUndo { padding:8px 9px; font-size:17px; }

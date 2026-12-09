@@ -85,7 +85,7 @@ function buildRulesView() {
     `</tr></tbody></table></div></div>`;
 
   // Terräng
-  let terr = `<div class="tscroll"><table class="rtable"><thead><tr><th></th><th>Tärningar mot<br>förband här</th><th>…om anfallaren<br>är kavalleri</th><th>Skymmer<br>sikt</th><th>Stoppar<br>rörelse</th><th>Ignorerade ⚑</th><th>…extra mot<br>skärmytslare</th><th>Ingen strid efter<br>att ha gått hit</th></tr></thead><tbody>`;
+  let terr = `<div class="tscroll"><table class="rtable"><thead><tr><th></th><th>Tärningar mot<br>förband här</th><th>…om anfallaren<br>är kavalleri</th><th>Skymmer<br>sikt</th><th>Stoppar<br>rörelse</th><th>Ignorerade ⚑</th><th>…extra mot<br>skärmytslare</th><th>…extra om anfallaren<br>är artilleri</th><th>Ingen strid efter<br>att ha gått hit</th></tr></thead><tbody>`;
   for (const t of ['F', 'T', 'H']) {
     const n = TER[t].n;
     terr += `<tr><th class="who"><canvas class="ticon" data-ter="${t}" width="96" height="104"></canvas><span>${n}${t === 'H' ? '<small>gäller bara om anfallaren står lägre</small>' : ''}</span></th>` +
@@ -95,6 +95,7 @@ function buildRulesView() {
       `<td>${chk(`terrain.${t}.stopsMove`, `${n} – stoppar rörelse`, 'terrain')}</td>` +
       `<td>${num(`terrain.${t}.ignoreFlags`, `${n} – ignorerade ⚑`, 0, 3, 'terrain')}</td>` +
       `<td>${num(`terrain.${t}.skiExtra`, `${n} – extra tärningar mot skärmytslare`, -5, 5, 'terrain', { sign: 1 })}</td>` +
+      `<td>${num(`terrain.${t}.artExtra`, `${n} – extra tärningar när artilleri anfaller`, -5, 5, 'terrain', { sign: 1 })}</td>` +
       `<td>${chk(`terrain.${t}.noFireAfterMove`, `${n} – ingen strid efter att ha gått hit`, 'terrain')}</td></tr>`;
   }
   terr += `</tbody></table></div>`;
@@ -115,6 +116,7 @@ function buildRulesView() {
   ]);
   const battle = small([
     ['Order per drag', 'vid 10 förband, skalas med arméns storlek', num('battle.ordersPer10', 'Order per drag (vid 10 förband)', 1, 20, 'battle')],
+    ['Vridning efter ett steg bakåt', 'steg om 60° (3 = helt om), för alla förband', num('move.backStepTurn', 'Vridning efter ett steg rakt bakåt', 0, 3, 'move')],
     ['Medaljer för seger', 'vid 10 förband, skalas med arméns storlek', num('battle.winPer10', 'Medaljer för seger (vid 10 förband)', 1, 30, 'battle')],
   ]) + `<p class="calc" id="battleCalc"></p>`;
   const square = small([
