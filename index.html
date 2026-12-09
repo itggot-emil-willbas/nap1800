@@ -41,6 +41,9 @@
 </script>
 </head>
 <body>
+<!-- Helskärm: alltid uppe till höger, även ovanpå startskärmen (js/menu.js) -->
+<button type="button" id="fsBtn" class="fsBtn" title="Helskärm" aria-label="Helskärm"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fsIn" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="fsOut" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
+<p id="fsHint" hidden></p>
 <nav id="viewSwitch" aria-label="Vy"><button type="button" data-view="game" class="on">⚔ Slaget</button><button type="button" data-view="rules">📜 Regelverket <span id="rulesDirty"></span></button></nav>
 <div id="wrap">
   <div id="boardBox"><div id="boardScroll"><canvas id="board"></canvas></div>
@@ -89,7 +92,6 @@
     </details>
     <div class="row"><button id="newGame">Ny slumpad karta</button><button id="realMap">Verklig plats 🗺</button></div>
     <div class="row"><button id="custom">Anpassa slag ⚙</button><button id="menuBtn">☰ Meny</button></div>
-    <div class="row"><button id="fsBtn" class="fsBtn">⛶ Helskärm</button></div>
   </aside>
 </div>
 <div id="overlay"><div class="card"><h2 id="ovTitle"></h2><p id="ovText"></p>
@@ -112,8 +114,6 @@
         <button type="button" id="stCustom">⚙ Anpassa<small>storlek och arméer</small></button>
         <button type="button" id="stTut">📖 Grunderna<small>förbanden och reglerna</small></button>
       </div>
-      <button type="button" id="stFs" class="fsBtn wide">⛶ Helskärm</button>
-      <p class="sthint" id="fsHint" hidden></p>
       <button type="button" id="stResume" class="link">Tillbaka till pågående slag</button>
     </section>
     <section class="stscen">

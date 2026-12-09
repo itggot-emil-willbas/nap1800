@@ -122,12 +122,14 @@ function toggleFullscreen() {
   if (fsSupported) {
     const p = (docEl.requestFullscreen || docEl.webkitRequestFullscreen).call(docEl, { navigationUI: 'hide' });
     if (p && p.catch) p.catch(() => {});
-  } else { st('fsHint').textContent = IOS_HINT; st('fsHint').hidden = false; if (startScreen.hidden) alert(IOS_HINT); }
+  } else { const hnt = st('fsHint'); hnt.textContent = IOS_HINT + ' (Tryck för att stänga.)'; hnt.hidden = !hnt.hidden; }
 }
 function updateFsButtons() {
-  document.querySelectorAll('.fsBtn').forEach(b => { b.hidden = inApp; b.textContent = isFull() ? '⛶ Lämna helskärm' : '⛶ Helskärm'; });
+  const b = st('fsBtn'), full = isFull(), label = full ? 'Lämna helskärm' : 'Helskärm';
+  b.hidden = inApp; b.classList.toggle('full', full); b.title = label; b.setAttribute('aria-label', label);
 }
-document.querySelectorAll('.fsBtn').forEach(b => { b.onclick = toggleFullscreen; });
+st('fsBtn').onclick = toggleFullscreen;
+st('fsHint').onclick = () => { st('fsHint').hidden = true; };
 document.addEventListener('fullscreenchange', updateFsButtons);
 document.addEventListener('webkitfullscreenchange', updateFsButtons);
 updateFsButtons();
