@@ -41,10 +41,8 @@
 </script>
 </head>
 <body>
-<!-- Helskärm: alltid uppe till höger, även ovanpå startskärmen (js/menu.js) -->
-<button type="button" id="fsBtn" class="fsBtn" title="Helskärm" aria-label="Helskärm"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fsIn" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="fsOut" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
-<p id="fsHint" hidden></p>
-<nav id="viewSwitch" aria-label="Vy"><button type="button" data-view="game" class="on">⚔ Slaget</button><button type="button" data-view="rules">📜 Regelverket <span id="rulesDirty"></span></button></nav>
+<nav id="viewSwitch" aria-label="Vy"><button type="button" data-view="game" class="on">⚔ Slaget</button><button type="button" data-view="rules">📜 Regelverket <span id="rulesDirty"></span></button><button type="button" id="fsBtn" class="fsBtn" title="Helskärm" aria-label="Helskärm"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fsIn" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="fsOut" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button></nav>
+<p id="fsHint" hidden></p><!-- helskärmsknappen ligger sist i raden ovan (js/menu.js) -->
 <div id="wrap">
   <div id="boardBox"><div id="boardScroll"><canvas id="board"></canvas></div>
     <div id="turnBar"><button id="tLeft">⟲ Vrid</button><span>Vrid förbandet (Q / E eller högerklick)</span><button id="tRight">Vrid ⟳</button><button id="tSquare" title="Infanteri: skydd från alla håll (F)">▣ Bilda fyrkant</button></div>
@@ -76,17 +74,17 @@
       <p>Varje drag får du ge <b><span class="nOrders">4</span> order</b>. Klicka på ett eget förband, sedan på en markerad hexagon för att flytta och/eller på en rödmarkerad fiende för att anfalla. Esc avmarkerar.</p>
       <p><b>Alla exakta värden</b> – rörelse, räckvidd, tärningar, terräng och riktning – finns i <a href="#" class="openRules">📜 Regelverket</a>, där de också kan ändras medan du spelar.</p>
       <p><b>Tärningar:</b> En symbol som matchar målet eller ⚔ = träff. ⚑ = målet retirerar ett steg (kan det inte – förlorar det en styrka).</p>
-      <p><b>Terräng:</b> Skog, byar och kullar ger färre tärningar mot förband som står där och skymmer sikten. Skog och byar stoppar rörelse, och där kan försvararen ignorera ⚑. Flod går inte att korsa – använd broarna.</p>
+      <p><b>Terräng:</b> Förband i skog, by eller på kulle är svårare att träffa. Värdena kan ändras i 📜 Regelverket.</p>
+      <div class="terrLegend"></div>
       <p><b>Riktning:</b> Den gula pilen visar åt vilket håll förbandet står. Det vänder sig dit det går och kan dessutom vridas varje drag (kavalleri längre än övriga). Vrid med knapparna, Q/E eller högerklick på en hex. Bara att vrida kostar en order. Efter ett anfall går det inte att vrida. Går förbandet ett steg rakt bakåt får det sedan vända sig helt om (180°), oavsett typ.</p>
       <p>Anfallaren får bonus när den står vänd rakt mot målet och avdrag när den är vinklad eller bakvänd. Målet tar mest skada i <b>ryggen</b>, lite mindre i <b>bakre flanken</b>, ännu mindre i <b>främre flanken</b> och minst <b>framifrån</b>.</p>
       <p><b>Kanoner:</b> Artilleri skjuter över trupper och kullar på samma nivå eller lägre. Från låg mark går det över trupper på låg mark. Från en kulle går det över alla trupper och kullar. Skog och byar skymmer alltid.</p>
       <p><b>Fyrkant:</b> Infanteri kan bilda fyrkant (▣ under kartan eller F). Det kostar en order och är förbandets hela drag, likaså att bryta den. I fyrkant står förbandet still, träffas aldrig i flanken eller ryggen och kavalleri har det svårare mot det – men det slår svagare när det anfaller.</p>
-      <p><b>Skog och byar:</b> Ett förband som går in i skog eller by får inte strida samma drag.</p>
       <p><b>Ångra:</b> Flyttar och vridningar kan ångras (↶ eller Z) fram till nästa anfall.</p>
       <p><b>Skärmytslare:</b> Lätt infanteri med låg styrka som skjuter långt, rör sig snabbt och är extra svåra att träffa i skog.</p>
-      <p><b>Före slaget:</b> Under kartan kan du ändra terrängen (även lägga broar på vatten och flytta medaljmål) och lägga till eller ta bort förband för båda sidor.</p>
+      <p><b>Före slaget:</b> Under kartan kan du ändra terrängen (även lägga broar på vatten, vrida dem genom att klicka på dem och flytta medaljmål) och lägga till eller ta bort förband för båda sidor.</p>
       <p><b>Slumpad karta:</b> Om terrängen gynnar en sida får den sidan lite färre trupper.</p>
-      <p><b>Strid:</b> Den som anfalls slår inte tillbaka direkt – den får svara på sitt eget drag. Kavalleri som slår ut eller kastar tillbaka fienden i närstrid rycker fram. Förband intill en fiende måste stanna och kan bara anfalla intilliggande fiender. <b>Stöd:</b> ett förband med egna förband bredvid kan stå emot ⚑ – ju fler grannar, desto större chans.</p>
+      <p><b>Strid:</b> Den som anfalls slår inte tillbaka direkt – den får svara på sitt eget drag. <b>Kavallerichock:</b> kavalleri som har ridit minst två steg innan det anfaller får +1 tärning. Kavalleri som slår ut eller kastar tillbaka fienden i närstrid rycker fram. Förband intill en fiende måste stanna och kan bara anfalla intilliggande fiender. <b>Stöd:</b> ett förband med egna förband bredvid kan stå emot ⚑ – ju fler grannar, desto större chans.</p>
       <p><b>Verklig plats:</b> Välj ett område på kartan så tolkas vatten som flod, bebyggelse som by, skog som skog och höjder som kullar. Klicka på en by, ett vatten eller en väg för att se namnet.</p>
       <p><b>Seger:</b> Först till <b><span class="nWin">6</span> medaljer</b>. <span style="color:#7a1010">⚔-medalj</span> för varje utslaget fiendeförband (behålls), plus <span style="color:#1f3a7a">★-medalj</span> för varje medaljmål på kartan så länge du står på det.</p>
     </details>

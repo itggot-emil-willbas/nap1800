@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = '0.3';
+const VERSION = '0.31';
 // ---------- Konstanter ----------
 // Hexagonens radie och bredd i pixlar, samt marginal runt kartan
 const S = 40, SQ3 = Math.sqrt(3), W = SQ3 * S, PAD = 14;
@@ -35,10 +35,16 @@ const sgn = v => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v);
 // Terrängens beskrivning byggs av regelvärdena, så att den alltid stämmer
 function terDesc(t) {
   const R = RULES.terrain[t];
-  if (!R) return { '.': 'Inga effekter.', '~': 'Oframkomlig.', B: 'Vägen över floden.' }[t];
+  if (!R) return {
+    '.': `Inga effekter. Fri sikt och fri rörelse – här gör kavalleriets chock (${sgn(RULES.charge.dice)} tärning efter ${RULES.charge.minMove} steg) mest nytta.`,
+    '~': 'Oframkomlig. Går bara att korsa på broar. Skymmer inte sikten.',
+    B: 'Vägen över floden. Som öppen mark, men inga medaljmål.' }[t];
   const parts = [`${sgn(R.mod)} tärning${R.cavMod !== R.mod ? ` (${sgn(R.cavMod)} för kavalleri)` : ''} mot förband här${t === 'H' ? ' om anfallaren inte står på kulle' : ''}.`];
+  if (R.skiExtra) parts.push(`Mot skärmytslare här: ${sgn(R.skiExtra)} till.`);
+  if (R.artExtra) parts.push(`När artilleri skjuter hit: ${sgn(R.artExtra)} till.`);
   if (R.blocksLOS) parts.push(t === 'H' ? 'Bryter sikt för lägre skyttar.' : 'Bryter sikt.');
   if (R.stopsMove) parts.push('Stoppar rörelse.');
+  if (R.noFireAfterMove) parts.push('Den som går hit får inte strida samma drag.');
   if (R.ignoreFlags) parts.push(`Försvararen ignorerar ${R.ignoreFlags} ⚑.`);
   return parts.join(' ');
 }
@@ -66,6 +72,8 @@ const DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
 
 // ---------- Hexmatematik (odd-r offset, spetsig topp) ----------
 const key = (c, r) => c + ',' + r;
+// Broar som har vridits i kartredigeringen: key → antal steg om 60° utöver den automatiska riktningen
+let BRIDGE_ROT = {};
 const inB = (c, r) => c >= 0 && c < COLS && r >= 0 && r < ROWS;
 const ter = (c, r) => MAP[r][c];
 const isObj = (c, r) => OBJECTIVES.some(([a, b]) => a === c && b === r);
@@ -307,6 +315,7 @@ function init(real, scen) {
   hover = null;
   applySize();
   // Order och segergräns följer arméns storlek (10 förband ger 4 order och 6 medaljer)
+  BRIDGE_ROT = {};
   if (REAL) { MAP = REAL.map.slice(); OBJECTIVES = REAL.objectives.map(o => o.slice()); mapSeed = REAL.seed; }
   else if (SCEN) { const p = parseScenario(SCEN); MAP = p.map; OBJECTIVES = p.objs; mapSeed = SCEN.id.length * 7919; }
   else genMap();
@@ -454,8 +463,11 @@ function diceFor(a, ac, ar, d) {
   if (!n) return 0;
   const aim = a.square ? RULES.square.attack : aimMod(a.face, ac, ar, d.c, d.r);
   const side = d.square ? RULES.square.defense + (a.type === 'cav' ? RULES.square.vsCav : 0) : flankMod(a.type, d.face, d.c, d.r, ac, ar);
-  return Math.max(RULES.combat.minDice, n + terrainMod(a.type, ac, ar, d.c, d.r, d.type) + aim + side);
+  return Math.max(RULES.combat.minDice, n + terrainMod(a.type, ac, ar, d.c, d.r, d.type) + aim + side + chargeBonus(a));
 }
+// Kavallerichock: kavalleri som först har ridit minst RULES.charge.minMove steg detta drag får extra tärningar
+const charging = a => a.type === 'cav' && !a.square && a.moveDist >= RULES.charge.minMove;
+const chargeBonus = a => charging(a) ? RULES.charge.dice : 0;
 const canSquare = u => u.type === 'inf';
 // Intilliggande egna förband (max 2 räknas) gör att förbandet lättare står emot ⚑
 const supportOf = u => Math.min(2, neighbors(u.c, u.r).filter(([c, r]) => { const f = unitAt(c, r); return f && f !== u && f.side === u.side; }).length);
@@ -534,7 +546,8 @@ async function attack(a, d) {
   await sleep(350);
   const fs = d.square ? 0 : flankSide(d.face, d.c, d.r, a.c, a.r);
   if (fs) pop(d.c, d.r, ['', 'I flanken!', 'Bakifrån i flanken!', 'I ryggen!'][fs], '#ffb347', -30);
-  log(`${nameOf(a)} → ${nameOf(d).toLowerCase()}${d.square ? ' i fyrkant' : fs ? ' ' + SIDE_NAME[fs] : ''}: ${n} tärn., ${hits} träff${flags ? `, ${flags}⚑` : ''}`, a.side);
+  else if (chargeBonus(a)) pop(d.c, d.r, 'Chock!', '#ffb347', -30);
+  log(`${nameOf(a)} → ${nameOf(d).toLowerCase()}${d.square ? ' i fyrkant' : fs ? ' ' + SIDE_NAME[fs] : ''}${chargeBonus(a) ? ' (chock)' : ''}: ${n} tärn., ${hits} träff${flags ? `, ${flags}⚑` : ''}`, a.side);
   if (hits > 0) { d.str -= hits; pop(d.c, d.r, '−' + hits, '#ff5a3c'); }
   else if (!flags) pop(d.c, d.r, 'Miss', '#f4f0e0');
   const oc = d.c, or = d.r;
@@ -681,15 +694,15 @@ let undoStack = [];
 function pushUndo(tag, u) {
   const top = undoStack[undoStack.length - 1];
   if (tag === 'turn' && top && top.tag === 'turn' && top.id === (u && u.id)) return;   // flera vridningar i rad = ett steg
-  undoStack.push({ tag, id: u && u.id, units: units.map(x => ({ ...x })), ordersLeft, MAP: MAP.slice(), OBJ: OBJECTIVES.map(o => o.slice()), objHolder: objHolder ? objHolder.slice() : null });
+  undoStack.push({ tag, id: u && u.id, units: units.map(x => ({ ...x })), ordersLeft, MAP: MAP.slice(), BR: { ...BRIDGE_ROT }, OBJ: OBJECTIVES.map(o => o.slice()), objHolder: objHolder ? objHolder.slice() : null });
   if (undoStack.length > 60) undoStack.shift();
   updateUndo();
 }
 function clearUndo() { undoStack = []; updateUndo(); }
 function undo() {
   if (busy || over || !undoStack.length || (phase !== 'player' && phase !== 'deploy')) return;
-  const s0 = undoStack.pop(), mapChanged = s0.MAP.join() !== MAP.join();
-  units = s0.units; ordersLeft = s0.ordersLeft; MAP = s0.MAP; OBJECTIVES = s0.OBJ; objHolder = s0.objHolder;
+  const s0 = undoStack.pop(), mapChanged = s0.MAP.join() !== MAP.join() || JSON.stringify(s0.BR) !== JSON.stringify(BRIDGE_ROT);
+  units = s0.units; ordersLeft = s0.ordersLeft; MAP = s0.MAP; BRIDGE_ROT = s0.BR; OBJECTIVES = s0.OBJ; objHolder = s0.objHolder;
   for (const u of units) { u.ax = u.ay = null; delete u.shake; }
   if (mapChanged) buildTerrain();
   if (phase === 'deploy') setOrdersAndWin();
@@ -846,7 +859,7 @@ function aiBestPlan(used) {
     for (const [k, e] of reach) {
       const from = e.prev ? reach.get(e.prev) : null;
       const f0 = from ? faceToward(from.c, from.r, e.c, e.r) : of;
-      u.c = e.c; u.r = e.r;
+      u.c = e.c; u.r = e.r; u.moveDist = e.d;
       const pos = posValue(u, e.c, e.r, agg);
       const tgts = firesAfter(u.type, e.d, e.c, e.r) ? targetsFrom(u, e.c, e.r) : [];
       for (let o = -b; o <= b; o++) {
@@ -856,7 +869,7 @@ function aiBestPlan(used) {
         const gain = atk + pos + faceValue(u, e.c, e.r, u.face, en) - base + Math.random() * 0.05;
         if (!best || gain > best.gain) best = { u, k, reach, tgt, gain, d: e.d, face: u.face };
       }
-      u.c = oc; u.r = or; u.face = of;
+      u.c = oc; u.r = or; u.face = of; u.moveDist = 0;
     }
   }
   return best && best.gain > 0.06 ? best : null;
@@ -1004,10 +1017,11 @@ function updateInfo() {
     const n = diceFor(sel, sel.c, sel.r, u);
     const aTxt = sel.square ? `anfallaren i fyrkant ${sgn(RULES.square.attack)}` : `Anfallaren ${aimTxt(sel.face, sel.c, sel.r, c, r)}`;
     const dTxt = u.square ? `målet i fyrkant ${sgn(RULES.square.defense + (sel.type === 'cav' ? RULES.square.vsCav : 0))}` : flankTxt(sel.type, u.face, c, r, sel.c, sel.r);
-    h += `<br><span style="color:#8a2420"><b>Anfall: ${n} tärningar</b>, ${Math.round(hitP(u.type) * 100)}% träff/tärning (≈${(n * hitP(u.type)).toFixed(1)} träffar)<br>${aTxt}, ${dTxt}</span>`;
+    const cTxt = chargeBonus(sel) ? `, kavallerichock ${sgn(chargeBonus(sel))}` : '';
+    h += `<br><span style="color:#8a2420"><b>Anfall: ${n} tärningar</b>, ${Math.round(hitP(u.type) * 100)}% träff/tärning (≈${(n * hitP(u.type)).toFixed(1)} träffar)<br>${aTxt}, ${dTxt}${cTxt}</span>`;
   } else if (phase === 'player' && sel && selMoves && selMoves.has(key(c, r)) && !u) {
     const d = selMoves.get(key(c, r)).d;
-    h += `<br>Flytta hit (${d} steg)${d > UT[sel.type].fireMove ? ' – kan inte skjuta efteråt' : !firesAfter(sel.type, d, c, r) ? ' – stannar i terrängen och kan inte strida detta drag' : ''}`;
+    h += `<br>Flytta hit (${d} steg)${d > UT[sel.type].fireMove ? ' – kan inte skjuta efteråt' : !firesAfter(sel.type, d, c, r) ? ' – stannar i terrängen och kan inte strida detta drag' : sel.type === 'cav' && !sel.square && d >= RULES.charge.minMove ? ` – chock: ${sgn(RULES.charge.dice)} tärning vid anfall` : ''}`;
   }
   el.innerHTML = h;
 }
@@ -1100,7 +1114,7 @@ function drawTile(g, x, y, t, R, c = -1, r = -1) {
       }
       return Math.hypot(sx, sy) > 0.3 ? Math.atan2(sy, sx) / 2 + add : null;
     };
-    const rot = axis(t2 => '~B'.includes(t2), 0) ?? axis(t2 => !'~B'.includes(t2), -Math.PI / 2) ?? 0;
+    const rot = (axis(t2 => '~B'.includes(t2), 0) ?? axis(t2 => !'~B'.includes(t2), -Math.PI / 2) ?? 0) + (c >= 0 ? BRIDGE_ROT[key(c, r)] || 0 : 0) * Math.PI / 3;
     g.translate(x, y); g.rotate(rot); g.translate(-x, -y);
     g.fillStyle = '#8a6a43'; g.fillRect(x - 11, y - S, 22, S * 2);
     g.strokeStyle = '#4e3a22'; g.lineWidth = 1;
@@ -1426,6 +1440,39 @@ function renderFrame(now) {
       ctx.textAlign = 'left'; ctx.globalAlpha = 1;
     }
   }
+  drawScoreBadge();
+}
+
+// Medaljer och order kvar i kartans övre högra hörn, så att de syns utan att man scrollar.
+// Visas bara när sidopanelen används (på mobil/surfplatta finns raden under kartan i stället)
+// och tonas ned när muspekaren är under den.
+function drawScoreBadge() {
+  if (phase === 'deploy' || document.getElementById('hud').offsetParent) return;
+  const w = 168, h = phase === 'player' && !over ? 58 : 36, x = LW - w - 8, y = 8;
+  let a = 0.92;
+  if (hover) { const p = center(hover.c, hover.r); if (p.x > x - S && p.y < y + h + S) a = 0.25; }
+  ctx.save(); ctx.globalAlpha = a;
+  ctx.fillStyle = 'rgba(244,236,214,.96)'; ctx.strokeStyle = '#8a6d3b'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 7); ctx.fill(); ctx.stroke();
+  ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  ['P', 'A'].forEach((side, i) => {
+    const k = sideCol(side), bx = x + 10 + i * 80, by = y + 18;
+    ctx.fillStyle = k.main; ctx.strokeStyle = k.edge; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(bx, by - 8, 16, 16, 3); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#3b2412'; ctx.font = `bold 18px ${FONT_SC}`; ctx.fillText(score(side), bx + 22, by + 1);
+    const sw = ctx.measureText(String(score(side))).width;
+    ctx.font = `13px ${FONT_SC}`; ctx.fillStyle = '#7a6040'; ctx.fillText(`/ ${WIN}`, bx + 26 + sw, by + 2);
+  });
+  if (phase === 'player' && !over) {
+    ctx.font = `13px ${FONT_SC}`; ctx.fillStyle = '#3b2412'; ctx.fillText('Order', x + 10, y + 43);
+    const step = Math.min(17, (w - 74) / ORDERS);
+    for (let i = 0; i < ORDERS; i++) {
+      ctx.beginPath(); ctx.arc(x + 62 + i * step, y + 43, Math.min(6, step / 2 - 1), 0, 7);
+      ctx.fillStyle = i < ordersLeft ? sideCol(ACTIVE).main : 'rgba(0,0,0,.08)'; ctx.fill();
+      ctx.strokeStyle = i < ordersLeft ? sideCol(ACTIVE).edge : 'rgba(90,70,40,.45)'; ctx.lineWidth = 1.4; ctx.stroke();
+    }
+  }
+  ctx.restore(); ctx.textBaseline = 'alphabetic';
 }
 
 // Effekter för anfallsanimationen (se attackAnimation)

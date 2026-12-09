@@ -1,6 +1,6 @@
 # Napoleonic Hex General
 
-Ett turordningsbaserat napoleonskt fältslag på hexkarta – mot datorn eller mot en vän vid samma skärm – som spelas direkt i webbläsaren. Version 0.3.
+Ett turordningsbaserat napoleonskt fältslag på hexkarta – mot datorn eller mot en vän vid samma skärm – som spelas direkt i webbläsaren. Version 0.31.
 
 **Spela:** https://itggot-emil-willbas.github.io/nap1800/ (fungerar även i mobilen), eller öppna `index.html` i en webbläsare.
 

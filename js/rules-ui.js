@@ -98,7 +98,7 @@ function buildRulesView() {
       `<td>${num(`terrain.${t}.artExtra`, `${n} – extra tärningar när artilleri anfaller`, -5, 5, 'terrain', { sign: 1 })}</td>` +
       `<td>${chk(`terrain.${t}.noFireAfterMove`, `${n} – ingen strid efter att ha gått hit`, 'terrain')}</td></tr>`;
   }
-  terr += `</tbody></table></div>`;
+  terr += `</tbody></table></div><h4 class="tlhead">Så påverkar terrängen förbanden <small>(följer värdena ovan)</small></h4><div class="terrLegend"></div>`;
 
   // Tärningen
   const faceNames = { inf: 'Infanteri', cav: 'Kavalleri', art: 'Artilleri', flag: 'Reträtt', sabre: 'Sabel (träffar alla)' };
@@ -116,6 +116,8 @@ function buildRulesView() {
   ]);
   const battle = small([
     ['Order per drag', 'vid 10 förband, skalas med arméns storlek', num('battle.ordersPer10', 'Order per drag (vid 10 förband)', 1, 20, 'battle')],
+    ['Kavallerichock', 'extra tärningar när kavalleri anfaller efter att ha ridit', num('charge.dice', 'Kavallerichock – extra tärningar', 0, 5, 'move')],
+    ['…minsta ridsträcka för chock', 'steg kavalleriet måste ha ridit samma drag', num('charge.minMove', 'Kavallerichock – minsta antal steg', 1, 6, 'move')],
     ['Vridning efter ett steg bakåt', 'steg om 60° (3 = helt om), för alla förband', num('move.backStepTurn', 'Vridning efter ett steg rakt bakåt', 0, 3, 'move')],
     ['Medaljer för seger', 'vid 10 förband, skalas med arméns storlek', num('battle.winPer10', 'Medaljer för seger (vid 10 förband)', 1, 30, 'battle')],
   ]) + `<p class="calc" id="battleCalc"></p>`;
@@ -178,6 +180,7 @@ function afterChange(section) {
 
 // Visar aktuella värden, markerar ändrade fält och räknar om ikoner och sammanfattningar
 function refreshRules() {
+  refreshTerrainLegend();
   if (!rq('#rulesBody').firstChild) return;
   document.querySelectorAll('#rulesBody .num').forEach(box => {
     const path = box.dataset.path, v = valAt(RULES, path), was = valAt(RULES_FILE, path), inp = box.querySelector('input');
@@ -218,6 +221,15 @@ function drawUnitIcon(cv) {
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.setTransform(2, 0, 0, 2, 0, 0);
   const u = { side: 'P', type: t, str: UT[t].str, face: 0 };
   withCtx(g, () => (usePics ? drawPicture(u, 28, 22) : drawBox(u, 28, 22)));
+}
+// Terrängförklaring med en bild av varje hex – i reglerna vid sidan av kartan och i Regelverket
+const TL_W = 58, TL_H = Math.round(TL_W * (2 * S + 4) / (W + 2));
+function refreshTerrainLegend() {
+  document.querySelectorAll('.terrLegend').forEach(el => {
+    el.innerHTML = ['.', 'F', 'H', 'T', '~', 'B'].map(t =>
+      `<div class="tl"><canvas class="ticon" data-ter="${t}" width="${TL_W * 2}" height="${TL_H * 2}" style="width:${TL_W}px;height:${TL_H}px"></canvas><div><b>${TER[t].n}</b> ${TER[t].d}</div></div>`).join('');
+    el.querySelectorAll('canvas.ticon').forEach(drawTerrainIcon);
+  });
 }
 function drawTerrainIcon(cv) {
   const g = cv.getContext('2d'), t = cv.dataset.ter, k = cv.width / (W + 2);
@@ -304,11 +316,11 @@ function showView(v) {
   if (rules && !rq('#rulesBody').firstChild) buildRulesView();
   rq('#wrap').hidden = rules;
   rq('#rulesView').hidden = !rules;
-  document.querySelectorAll('#viewSwitch button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  document.querySelectorAll('#viewSwitch button[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   if (rules) refreshRules();
   if (!rules && MAP) buildTerrain();
 }
-document.querySelectorAll('#viewSwitch button').forEach(b => { b.onclick = () => showView(b.dataset.view); });
+document.querySelectorAll('#viewSwitch button[data-view]').forEach(b => { b.onclick = () => showView(b.dataset.view); });
 document.querySelectorAll('.openRules').forEach(a => { a.onclick = e => { e.preventDefault(); showView('rules'); }; });
 rq('#rSave').onclick = saveRules;
 rq('#rDownload').onclick = downloadRules;

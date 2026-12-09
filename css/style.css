@@ -284,11 +284,18 @@ button.link { background:none; border:none; box-shadow:none; text-decoration:und
   #stScen { grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); }
 }
 #fatal { position:fixed; left:8px; right:8px; bottom:8px; z-index:100; background:#7a1010; color:#fff; font:13px/1.4 system-ui, sans-serif; padding:10px 12px; border-radius:6px; white-space:pre-wrap; box-shadow:0 4px 20px rgba(0,0,0,.5); }
-/* Helskärmsknappen uppe till höger, ovanför startskärmen */
-#fsBtn { position:fixed; top:10px; right:10px; z-index:45; width:40px; height:40px; padding:0; display:flex; align-items:center; justify-content:center; box-shadow:0 2px 8px rgba(0,0,0,.4); }
+/* Helskärmsknappen sist i raden med Slaget/Regelverket */
+#viewSwitch #fsBtn { min-width:0; width:52px; padding:0; display:flex; align-items:center; justify-content:center; }
 #fsBtn[hidden] { display:none; }
 #fsBtn svg { width:22px; height:22px; fill:none; stroke:#3b2412; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
 #fsBtn .fsOut, #fsBtn.full .fsIn { display:none; } #fsBtn.full .fsOut { display:inline; }
-#fsHint { position:fixed; top:58px; right:10px; z-index:45; max-width:min(320px, calc(100vw - 20px)); margin:0; background:var(--paper); border:2px solid #8a6d3b; border-radius:6px; padding:10px 12px; font-size:15px; box-shadow:0 6px 20px rgba(0,0,0,.45); cursor:pointer; }
+#fsHint { position:fixed; top:58px; left:50%; transform:translateX(-50%); z-index:45; max-width:min(320px, calc(100vw - 20px)); margin:0; background:var(--paper); border:2px solid #8a6d3b; border-radius:6px; padding:10px 12px; font-size:15px; box-shadow:0 6px 20px rgba(0,0,0,.45); cursor:pointer; }
 #fsHint[hidden] { display:none; }
-@media (max-width: 760px) { #fsBtn { top:6px; right:6px; width:36px; height:36px; } #viewSwitch { padding-right:46px !important; } }
+@media (max-width: 760px) { #viewSwitch #fsBtn { flex:0 0 46px; } }
+
+/* Terrängförklaring (js/rules-ui.js refreshTerrainLegend) */
+.terrLegend { display:flex; flex-direction:column; gap:6px; margin:4px 0 10px; }
+.terrLegend .tl { display:flex; align-items:center; gap:10px; font-size:14px; line-height:1.3; }
+.terrLegend .tl canvas { flex:none; }
+#rulesBody .terrLegend { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:8px 18px; }
+.tlhead { margin:14px 0 6px; font-family:var(--sc); font-size:16px; } .tlhead small { font-weight:normal; opacity:.7; }

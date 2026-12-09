@@ -21,5 +21,6 @@ const RULES = {
   "battle": { "ordersPer10": 4, "winPer10": 6 },
   "realMap": { "maxTownPct": 30, "hillPct": 18 },
   "square": { "attack": -1, "defense": 0, "vsCav": -1 },
-  "move": { "backStepTurn": 3 }
+  "move": { "backStepTurn": 3 },
+  "charge": { "dice": 1, "minMove": 2 }
 };
