@@ -25,7 +25,7 @@ function updateEditBar() {
     h += `<div class="erow brushes">` + UNIT_KEYS.map(t =>
       `<button type="button" data-etype="${t}" class="${editUnitType === t ? 'on' : ''}"><canvas class="eui" data-type="${t}" width="112" height="88"></canvas><span>${UNIT_NAMES[t]}</span></button>`).join('') +
       `<button type="button" data-etype="erase" class="${editUnitType === 'erase' ? 'on' : ''}"><span class="ebig">🗑</span><span>Ta bort</span></button></div>`;
-    h += `<p class="ehint">Klicka på en tom ruta i sidans uppställningsområde (de tre första raderna) för att ställa dit ett förband. Klicka på ett förband för att välja det, klicka igen för att vrida det och på en tom ruta för att flytta det. Order och segergräns följer den största armén.</p>`;
+    h += `<p class="ehint">Klicka på en tom ruta i sidans uppställningsområde (de första raderna, markerade) för att ställa dit ett förband. Klicka på ett förband för att välja det, klicka igen för att vrida det och på en tom ruta för att flytta det. Order och segergräns följer den största armén.</p>`;
   }
   editBar.innerHTML = h;
   editBar.querySelectorAll('canvas.ebi').forEach(cv => {
@@ -70,6 +70,7 @@ function editAt(h, drag) {
       const i = OBJECTIVES.findIndex(([a, b]) => a === c && b === r);
       if (i >= 0) OBJECTIVES.splice(i, 1);
       else if ('~B'.includes(t0)) { pop(c, r, 'Inte på vatten', '#7a1010'); return; }
+      else if (inAnyZone(r)) { pop(c, r, 'Inte där trupperna ställer upp', '#7a1010'); return; }
       else OBJECTIVES.push([c, r]);
       objHolder = OBJECTIVES.map(() => null);
       setOrdersAndWin(); updateUI(); updateInfo(); return;
@@ -98,7 +99,7 @@ function editAt(h, drag) {
     sel = null; updateInfo(); return;
   }
   if (t0 === '~') { pop(c, r, 'Inte på vatten', '#7a1010'); return; }
-  if (!inZone(EDIT.side, c, r)) { pop(c, r, 'Bara i de tre första raderna', '#7a1010'); return; }
+  if (!inZone(EDIT.side, c, r)) { pop(c, r, `Bara i de ${ZONE.A.length} första raderna`, '#7a1010'); return; }
   units.push(mkUnit(EDIT.side, EDIT.type, c, r));
   setOrdersAndWin(); updateEditBar(); updateUI(); updateInfo();
 }

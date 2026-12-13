@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = '0.42';
+const VERSION = '0.43';
 // ---------- Konstanter ----------
 // Hexagonens radie och bredd i pixlar, samt marginal runt kartan
 const S = 40, SQ3 = Math.sqrt(3), W = SQ3 * S, PAD = 14;
@@ -9,11 +9,15 @@ let CFG = { ...DEFAULT_CFG };
 let COLS, ROWS, LW, LH, ORDERS = 4, WIN = 6;
 // Rader där respektive sida ställer upp sina trupper
 let ZONE;
+const ZONE_DEPTH = rows => rows < 12 ? 2 : rows < 15 ? 3 : 4;
+const inAnyZone = r => ZONE.P.includes(r) || ZONE.A.includes(r);   // medaljmål får inte ligga här
 // Räknar ut spelplanens mått. Canvasen ändras först i applySize().
 function setGeometry(cols, rows) {
   COLS = cols; ROWS = rows;
   LW = Math.ceil(PAD * 2 + W * (COLS + 0.5)); LH = Math.ceil(PAD * 2 + S * (2 + 1.5 * (ROWS - 1)));
-  ZONE = { P: [ROWS - 3, ROWS - 2, ROWS - 1], A: [0, 1, 2] };
+  // Uppställningsområdet: 2 rader på små slagfält (under 12 rader), 3 från 12 rader, 4 från 15 rader
+  const z = ZONE_DEPTH(ROWS);
+  ZONE = { P: Array.from({ length: z }, (_, i) => ROWS - z + i), A: Array.from({ length: z }, (_, i) => i) };
 }
 setGeometry(CFG.cols, CFG.rows);
 // Kör fn som om planen hade storleken i CFG, utan att störa slaget som pågår
@@ -169,14 +173,15 @@ function tryMap(allowRiver) {
   // mycket närmare, men tvillingen flyttas lite i sidled och ibland en rad, och terrängen slumpas
   // för sig. Vid udda antal hamnar det sista nära mitten.
   const K = objectiveCount(COLS), objs = [], midR = Math.floor(mid), objT = () => ['H', 'T', 'H', 'T', '.', 'F', 'T', 'H'][ri(8)];
-  const clampC = c => Math.max(0, Math.min(COLS - 1, c)), clampR = r => Math.max(midR - 2, Math.min(ROWS - 1 - (midR - 2), r));
+  const zd = ZONE_DEPTH(ROWS), lo = Math.max(midR - 2, zd), hi = Math.min(ROWS - 1 - (midR - 2), ROWS - 1 - zd);
+  const clampC = c => Math.max(0, Math.min(COLS - 1, c)), clampR = r => Math.max(lo, Math.min(hi, r));
   const add = (c, r) => {
     for (let k = 0; k < 8 && isIn(objs, c, r); k++) { c = clampC(c + ri(3) - 1); r = clampR(r + ri(3) - 1); }   // upptagen: flytta lite
     if (!isIn(objs, c, r)) { objs.push([c, r]); g[r][c] = objT(); }
   };
   const pairs = Math.floor(K / 2), w = Math.floor(COLS / 2) / pairs;
   for (let i = 0; i < pairs; i++) {
-    const c = Math.floor(w * i + w * (0.1 + R() * 0.75)), r = midR + [0, 1, 1, 2][ri(4)] * (R() < 0.5 ? 1 : -1);
+    const c = Math.floor(w * i + w * (0.1 + R() * 0.75)), r = clampR(midR + [0, 1, 1, 2][ri(4)] * (R() < 0.5 ? 1 : -1));
     const c2 = clampC(COLS - 1 - c + ri(5) - 2), r2 = clampR(ROWS - 1 - r + (R() < 0.35 ? (R() < 0.5 ? 1 : -1) : 0));
     add(c, r); add(c2, r2);
   }
@@ -331,13 +336,15 @@ function deploy(side, handicap = 0, counts = CFG) {
   for (let i = 0; i < handicap; i++) n[Object.keys(n).sort((a, b) => n[b] - n[a])[0]]--;
   const list = ['inf', 'art', 'ski', 'cav'].flatMap(t => Array(Math.max(0, n[t])).fill(t));
   const rows = ZONE[side];
-  const front = side === 'P' ? rows[0] : rows[2], mid = rows[1], back = side === 'P' ? rows[2] : rows[0];
+  // depth: 0 = främsta raden (närmast fienden), sedan bakåt
+  const depth = r => side === 'P' ? r - rows[0] : rows[rows.length - 1] - r, last = rows.length - 1;
   const pref = {
-    inf: (c, r) => (r === front ? 0 : r === mid ? 3 : 6) + Math.abs(c - midC) * 0.6 + (ter(c, r) === 'F' || ter(c, r) === 'T' ? -0.8 : 0),
-    art: (c, r) => (r === mid ? 0 : r === back ? 1.5 : 3) + Math.abs(c - midC) * 0.4 + (ter(c, r) === 'H' ? -2 : 0) + (ter(c, r) === 'F' ? 2 : 0),
-    cav: (c, r) => (r === front ? 2 : 0) + (midC - Math.abs(c - midC)) * 0.6 + (ter(c, r) === 'F' || ter(c, r) === 'T' ? 2 : 0),
+    inf: (c, r) => depth(r) * 3 + Math.abs(c - midC) * 0.6 + (ter(c, r) === 'F' || ter(c, r) === 'T' ? -0.8 : 0),
+    // artilleriet näst längst fram (på två rader: bakre raden)
+    art: (c, r) => Math.abs(depth(r) - Math.min(1, last)) * 1.5 + (depth(r) === 0 ? 1.5 : 0) + Math.abs(c - midC) * 0.4 + (ter(c, r) === 'H' ? -2 : 0) + (ter(c, r) === 'F' ? 2 : 0),
+    cav: (c, r) => (depth(r) === 0 ? 2 : 0) + (midC - Math.abs(c - midC)) * 0.6 + (ter(c, r) === 'F' || ter(c, r) === 'T' ? 2 : 0),
     // Skärmytslare längst fram, gärna i skog
-    ski: (c, r) => (r === front ? 0 : r === mid ? 2.5 : 5) + Math.abs(c - midC) * 0.3 + (ter(c, r) === 'F' ? -1.5 : 0),
+    ski: (c, r) => depth(r) * 2.5 + Math.abs(c - midC) * 0.3 + (ter(c, r) === 'F' ? -1.5 : 0),
   };
   for (const type of list) {
     let best = null, bv = 1e9;
