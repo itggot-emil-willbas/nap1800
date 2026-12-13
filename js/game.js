@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = '0.41';
+const VERSION = '0.42';
 // ---------- Konstanter ----------
 // Hexagonens radie och bredd i pixlar, samt marginal runt kartan
 const S = 40, SQ3 = Math.sqrt(3), W = SQ3 * S, PAD = 14;
@@ -1324,7 +1324,10 @@ function drawPicture(u, x, y) {
   if (u.type === 'art') cannon(x + 4 * facing, base - 1, col, facing, K.plume);
   if (u.type === 'cav') horseman(x, base - 1, col, facing, K);
   ctx.restore();
-  ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(x - w / 2 + 3, y + h / 2 - 11, w - 6, 8, 3); ctx.fill();
+  // Listen med styrkeprickar. Omvända färger (för lite kontrast mot motståndaren): ljus list med
+  // prickar i uniformsfärgen i stället för tvärtom, så att prickarna syns
+  ctx.fillStyle = K.inv ? K.hi : col; ctx.beginPath(); ctx.roundRect(x - w / 2 + 3, y + h / 2 - 11, w - 6, 8, 3); ctx.fill();
+  if (K.inv) { ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.stroke(); }
   drawPips(u, x, y + h / 2 - 7, K.pip, K.ink === '#fff' ? 'rgba(255,255,255,.25)' : 'rgba(0,0,0,.15)');
 }
 const dimmed = u => u.done && (phase === 'player' ? u.side === ACTIVE : phase === 'ai' && u.side === 'A');
