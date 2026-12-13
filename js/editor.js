@@ -75,9 +75,9 @@ function editAt(h, drag) {
       setOrdersAndWin(); updateUI(); updateInfo(); return;
     }
     // Klick på en befintlig bro med bropenseln vrider den 60° (tre lägen, sedan tillbaka)
-    if (t === 'B' && t0 === 'B') { if (!drag) { const k = key(c, r); BRIDGE_ROT[k] = ((BRIDGE_ROT[k] || 0) + 1) % 3; buildTerrain(); } return; }
+    if (t === 'B' && t0 === 'B') { if (!drag) { BRIDGE_DIR[key(c, r)] = (bridgeAxis(c, r) + 1) % 3; buildTerrain(); } return; }
     if (t === t0) return;
-    if (t !== 'B' && t0 === 'B') delete BRIDGE_ROT[key(c, r)];
+    if (t !== 'B' && t0 === 'B') delete BRIDGE_DIR[key(c, r)];
     if (t === 'B' && !'~B'.includes(t0)) { if (!drag) pop(c, r, 'Broar läggs på vatten', '#7a1010'); return; }
     if (t === '~' && u) { if (!drag) pop(c, r, 'Här står ett förband', '#7a1010'); return; }
     if (t === '~' && isObj(c, r)) OBJECTIVES.splice(OBJECTIVES.findIndex(([a, b]) => a === c && b === r), 1);
@@ -112,7 +112,7 @@ canvas.addEventListener('mousemove', e => {
   if (painting && EDIT && (e.buttons & 1) && (EDIT.mode === 'terrain' ? EDIT.t !== 'obj' : EDIT.type === 'erase')) editAt(pickHex(e), true);
 });
 // Ändrade klicket/draget ingenting tas ångra-steget bort igen
-const sameState = s0 => s0.MAP.join() === MAP.join() && JSON.stringify(s0.BR) === JSON.stringify(BRIDGE_ROT) && JSON.stringify(s0.OBJ) === JSON.stringify(OBJECTIVES) &&
+const sameState = s0 => s0.MAP.join() === MAP.join() && JSON.stringify(s0.BR) === JSON.stringify(BRIDGE_DIR) && JSON.stringify(s0.OBJ) === JSON.stringify(OBJECTIVES) &&
   JSON.stringify(s0.units.map(u => [u.id, u.c, u.r, u.face])) === JSON.stringify(units.map(u => [u.id, u.c, u.r, u.face]));
 window.addEventListener('mouseup', () => {
   if (painting && undoStack.length && sameState(undoStack[undoStack.length - 1])) { undoStack.pop(); updateUndo(); }

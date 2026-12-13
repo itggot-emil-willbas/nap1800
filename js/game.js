@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = '0.31';
+const VERSION = '0.4';
 // ---------- Konstanter ----------
 // Hexagonens radie och bredd i pixlar, samt marginal runt kartan
 const S = 40, SQ3 = Math.sqrt(3), W = SQ3 * S, PAD = 14;
@@ -72,8 +72,39 @@ const DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
 
 // ---------- Hexmatematik (odd-r offset, spetsig topp) ----------
 const key = (c, r) => c + ',' + r;
-// Broar som har vridits i kartredigeringen: key → antal steg om 60° utöver den automatiska riktningen
-let BRIDGE_ROT = {};
+// Broar går rakt från en hexkant till den motsatta, längs en av tre axlar: DIRS[k] och DIRS[k + 3].
+// BRIDGE_DIR: key → k för broar med bestämd riktning (genererade kartor och vridna i kartredigeringen)
+let BRIDGE_DIR = {};
+function stepDir(c, r, k) { const { q } = ax(c, r); return axToOff(q + DIRS[k % 6][0], r + DIRS[k % 6][1]); }
+// Utan bestämd riktning: helst mellan två landhexar, annars mot en angränsande bro
+function autoBridgeAxis(c, r) {
+  const end = k => { const [nc, nr] = stepDir(c, r, k); if (!inB(nc, nr)) return 0.5; const t = ter(nc, nr); return t === 'B' ? 1.5 : t === '~' ? 0 : 2; };
+  let best = 0, bs = -1;
+  for (let k = 0; k < 3; k++) { const v = end(k) + end(k + 3); if (v > bs) { bs = v; best = k; } }
+  return best;
+}
+const bridgeAxis = (c, r) => BRIDGE_DIR[key(c, r)] ?? autoBridgeAxis(c, r);
+// Genererade kartor: varje bro ska nå land i båda ändar. Annars förlängs den med fler brohexar
+// (högst 3), och går det inte alls blir den vatten igen.
+function connectBridges(g) {
+  const dirs = {}, water = (x, y) => g[y][x] === '~' || g[y][x] === 'B';
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    if (g[r][c] !== 'B' || dirs[key(c, r)] !== undefined) continue;
+    let best = null;
+    for (let k = 0; k < 3; k++) {
+      const add = []; let ok = true;
+      for (const kk of [k, k + 3]) {
+        let [x, y] = stepDir(c, r, kk);
+        while (inB(x, y) && water(x, y)) { add.push([x, y]); [x, y] = stepDir(x, y, kk); }
+        if (!inB(x, y)) ok = false;
+      }
+      if (ok && (!best || add.length < best.add.length)) best = { k, add };
+    }
+    if (!best || best.add.length > 3) { g[r][c] = '~'; continue; }
+    for (const [x, y] of [[c, r], ...best.add]) { g[y][x] = 'B'; dirs[key(x, y)] = best.k; }
+  }
+  return dirs;
+}
 const inB = (c, r) => c >= 0 && c < COLS && r >= 0 && r < ROWS;
 const ter = (c, r) => MAP[r][c];
 const isObj = (c, r) => OBJECTIVES.some(([a, b]) => a === c && b === r);
@@ -109,15 +140,17 @@ function blocksLOS(c, r, level) {
   if ((t === 'F' || t === 'T') && RULES.terrain[t].blocksLOS) return true;
   return ((t === 'H' && RULES.terrain.H.blocksLOS) || !!unitAt(c, r)) && hexLevel(c, r) > level;
 }
-// Siktlinje: stega längs linjen mellan hexarna och kolla att inget skymmer.
-// Den lilla förskjutningen (1e-6) avgör åt vilket håll linjen lutar när den går exakt längs en kant.
+// Siktlinje: en tänkt linje från mitten av den ena hexen till mitten av den andra.
+// Varje hex linjen går igenom och som skymmer bryter sikten. Går linjen exakt längs kanten
+// mellan två hexar (t.ex. två rader rakt norrut) bryts sikten bara om BÅDA skymmer.
+// Linjen knuffas därför en liten bit åt vardera hållet och jämförs steg för steg.
 function hasLOS(c1, r1, c2, r2, level = -1) {
   const a = ax(c1, r1), b = ax(c2, r2), N = hexDist(c1, r1, c2, r2);
+  const at = (t, e) => axToOff(...cubeRound(a.q + e + (b.q - a.q) * t, a.r + 2 * e + (b.r - a.r) * t, a.s - 3 * e + (b.s - a.s) * t));
+  const blocks = ([c, r]) => inB(c, r) && blocksLOS(c, r, level);
   for (let i = 1; i < N; i++) {
-    const t = i / N;
-    const [rq, rr] = cubeRound(a.q + 1e-6 + (b.q - a.q) * t, a.r + 2e-6 + (b.r - a.r) * t, a.s - 3e-6 + (b.s - a.s) * t);
-    const [c, r] = axToOff(rq, rr);
-    if (inB(c, r) && blocksLOS(c, r, level)) return false;
+    const p = at(i / N, 1e-6), m = at(i / N, -1e-6);
+    if (blocks(p) && blocks(m)) return false;   // samma hex, eller kant där båda skymmer
   }
   return true;
 }
@@ -132,13 +165,18 @@ function tryMap(allowRiver) {
   const g = Array.from({ length: ROWS }, () => Array(COLS).fill('.'));
   const mid = (ROWS - 1) / 2, scale = COLS * ROWS / 117;
   const free = (c, r) => g[r][c] === '.' && !isIn(objs, c, r);
-  // Mål, utspridda i sidled nära kartans mitt
-  const K = objectiveCount(COLS), objs = [];
-  for (let i = 0; i < K; i++) {
-    const w = COLS / K, c = Math.floor(w * i + w * (0.2 + R() * 0.6));
-    objs.push([c, mid + ri(3) - 1]);
+  // Mål nära kartans mitt, spegelvända runt mittpunkten så att ingen sida får dem närmare:
+  // ett mål på (c, r) har en tvilling med samma terräng på (COLS−1−c, ROWS−1−r).
+  // Vid udda antal står det sista mitt på kartan.
+  const K = objectiveCount(COLS), objs = [], midR = Math.floor(mid), objT = () => ['H', 'T', 'H', 'T', '.', 'F'][ri(6)];
+  const pairs = Math.floor(K / 2), w = Math.floor(COLS / 2) / pairs;
+  for (let i = 0; i < pairs; i++) {
+    const c = Math.floor(w * i + w * (0.15 + R() * 0.6)), r = midR + [0, 1, 1, 2][ri(4)] * (R() < 0.5 ? 1 : -1);
+    const c2 = COLS - 1 - c, r2 = ROWS - 1 - r, t = objT();
+    if (c2 === c && r2 === r) continue;
+    objs.push([c, r], [c2, r2]); g[r][c] = g[r2][c2] = t;
   }
-  for (const [c, r] of objs) g[r][c] = ['H', 'T', 'H', 'T', '.', 'F'][ri(6)];
+  if (K % 2) { const c = Math.floor((COLS - 1) / 2); objs.push([c, midR]); g[midR][c] = objT(); }
   // Flod: en slingrande linje från en kant, antingen på tvären eller längs kartan
   if (allowRiver && R() < 0.8) {
     const across = R() < 0.65, path = [];
@@ -159,6 +197,7 @@ function tryMap(allowRiver) {
       for (let i = 1 + ri(2); i < path.length; i += 3 + ri(3)) g[path[i][1]][path[i][0]] = 'B';
     }
   }
+  const bdirs = connectBridges(g);
   const place = (t, n) => {
     for (let i = 0, tries = 0; i < n && tries < 200; tries++) { const c = ri(COLS), r = ri(ROWS); if (free(c, r)) { g[r][c] = t; i++; } }
   };
@@ -179,7 +218,7 @@ function tryMap(allowRiver) {
   for (const side of ['P', 'A']) if (ZONE[side].reduce((n, r) => n + g[r].filter(t => t !== '~').length, 0) < armySize() + 2) return false;
   MAP = g.map(row => row.join(''));
   mapSeed = Math.floor(R() * 1e9);
-  OBJECTIVES = objs;
+  OBJECTIVES = objs; BRIDGE_DIR = bdirs;
   return true;
 }
 // Positivt värde = terrängen gynnar spelaren, negativt = AI:n.
@@ -239,20 +278,30 @@ const PALETTE = {
   black: { n: 'Svart', adj: 'Svart', def: 'svarta', hi: '#55555c', lo: '#1d1d22', main: '#2e2e33', edge: '#d0d0d6', dark: '#000', rgb: '46,46,51', plume: '#e8e0c8', ink: '#fff', pip: '#ffe7a0' },
   orange: { n: 'Orange', adj: 'Orange', def: 'orange', hi: '#e68f36', lo: '#a3561a', main: '#c46f22', edge: '#fbe1c4', dark: '#5a2f0a', rgb: '196,111,34', plume: '#2f4f9a', ink: '#fff', pip: '#fff3c0' },
   purple: { n: 'Lila', adj: 'Lila', def: 'lila', hi: '#8a5bb0', lo: '#4f2c70', main: '#6a4190', edge: '#ead8f6', dark: '#2c1342', rgb: '106,65,144', plume: '#f2d24a', ink: '#fff', pip: '#ffe7a0' },
+  ...NATION_PAL,   // länder (js/nations.js)
 };
-let COLORS = { P: 'blue', A: 'red' };
-try { const c = JSON.parse(store.get('ornar_colors')); if (c && PALETTE[c.P] && PALETTE[c.A] && c.P !== c.A) COLORS = c; } catch (e) {}
-const sideCol = side => PALETTE[COLORS[side]];
+const COLOR_KEYS = Object.keys(PALETTE).filter(k => !PALETTE[k].nation);
+// USER_COLORS = det som valts på startskärmen (färg eller land). COLORS = det som gäller i slaget
+// som pågår: de historiska slagen använder länderna som slogs där.
+let USER_COLORS = { P: 'blue', A: 'red' };
+try { const c = JSON.parse(store.get('ornar_colors')); if (c && PALETTE[c.P] && PALETTE[c.A] && c.P !== c.A) USER_COLORS = c; } catch (e) {}
+let COLORS = { ...USER_COLORS }, SIDE_K = null;
+const sideCol = side => SIDE_K ? SIDE_K[side] : PALETTE[COLORS[side]];
+// Flaggor som visas vid kartans sidor: ländernas i historiska slag, annars bara om ett land är valt
+const sideFlags = side => SCEN && SCEN.nat ? SCEN.nat[side] : PALETTE[COLORS[side]].nation ? [COLORS[side]] : [];
+const battleColors = () => SCEN && SCEN.nat ? { P: SCEN.nat.P[0], A: SCEN.nat.A[0] } : USER_COLORS;
 // Sätter färgerna och CSS-variablerna som sidopanelen, mobilraden och loggen använder
-function setColors(c) {
-  COLORS = c; store.set('ornar_colors', JSON.stringify(c));
+function setColors(c, refresh = true) {
+  COLORS = c;
+  const kP = PALETTE[c.P], kA = PALETTE[c.A];
+  SIDE_K = { P: kP, A: colorsClash(kP, kA) ? invertedKit(kA) : kA };
   const root = document.documentElement.style;
   for (const side of ['P', 'A']) {
     const k = sideCol(side), x = side.toLowerCase();
     root.setProperty(`--${x}Hi`, k.hi); root.setProperty(`--${x}Lo`, k.lo); root.setProperty(`--${x}Main`, k.main);
-    root.setProperty(`--${x}Ink`, k.ink); root.setProperty(`--${x}Text`, COLORS[side] === 'white' ? '#6b5f45' : k.main);
+    root.setProperty(`--${x}Ink`, k.ink); root.setProperty(`--${x}Text`, k.light || k.inv ? '#6b5f45' : k.main);
   }
-  if (typeof updateUI === 'function' && units) { updateUI(); updateInfo(); }
+  if (refresh && typeof updateUI === 'function' && units && MAP) { updateUI(); updateInfo(); }
 }
 // Två spelare vid samma dator, eller mot datorn. ACTIVE är sidan som just nu styrs av en människa.
 let TWO_PLAYER = false, ACTIVE = 'P';
@@ -311,11 +360,12 @@ function init(real, scen) {
   uid = 0; units = []; kills = { P: 0, A: 0 }; over = false; sel = null; selMoves = null; selTargets = [];
   busy = false; turnNo = 1; fx = []; aiIdle = 0; lastScore = { P: 0, A: 0 };
   REAL = real || null; SCEN = scen || null; ACTIVE = 'P'; EDIT = null;
+  setColors(battleColors(), false);
   if (REAL) setGeometry(REAL.cols, REAL.rows); else if (SCEN) setGeometry(SCEN.cols, SCEN.rows); else setGeometry(CFG.cols, CFG.rows);
   hover = null;
   applySize();
   // Order och segergräns följer arméns storlek (10 förband ger 4 order och 6 medaljer)
-  BRIDGE_ROT = {};
+  BRIDGE_DIR = {};
   if (REAL) { MAP = REAL.map.slice(); OBJECTIVES = REAL.objectives.map(o => o.slice()); mapSeed = REAL.seed; }
   else if (SCEN) { const p = parseScenario(SCEN); MAP = p.map; OBJECTIVES = p.objs; mapSeed = SCEN.id.length * 7919; }
   else genMap();
@@ -462,8 +512,13 @@ function diceFor(a, ac, ar, d) {
   const n = UT[a.type].dice[hexDist(ac, ar, d.c, d.r) - 1] || 0;
   if (!n) return 0;
   const aim = a.square ? RULES.square.attack : aimMod(a.face, ac, ar, d.c, d.r);
-  const side = d.square ? RULES.square.defense + (a.type === 'cav' ? RULES.square.vsCav : 0) : flankMod(a.type, d.face, d.c, d.r, ac, ar);
-  return Math.max(RULES.combat.minDice, n + terrainMod(a.type, ac, ar, d.c, d.r, d.type) + aim + side + chargeBonus(a));
+  let side = d.square ? RULES.square.defense + (a.type === 'cav' ? RULES.square.vsCav : 0) : flankMod(a.type, d.face, d.c, d.r, ac, ar);
+  // Ett förband som inte har någon tärning kvar efter terräng och egen riktning kan inte få några
+  // tillbaka för att målet är vänt fel – bara minsta antalet tärningar gäller då
+  const pre = n + terrainMod(a.type, ac, ar, d.c, d.r, d.type) + aim + chargeBonus(a);
+  if (pre <= 0 && side > 0) side = 0;
+  a.flankLost = pre <= 0 && !d.square && flankMod(a.type, d.face, d.c, d.r, ac, ar) > 0;   // för infotexten
+  return Math.max(RULES.combat.minDice, pre + side);
 }
 // Kavallerichock: kavalleri som först har ridit minst RULES.charge.minMove steg detta drag får extra tärningar
 const charging = a => a.type === 'cav' && !a.square && a.moveDist >= RULES.charge.minMove;
@@ -694,15 +749,15 @@ let undoStack = [];
 function pushUndo(tag, u) {
   const top = undoStack[undoStack.length - 1];
   if (tag === 'turn' && top && top.tag === 'turn' && top.id === (u && u.id)) return;   // flera vridningar i rad = ett steg
-  undoStack.push({ tag, id: u && u.id, units: units.map(x => ({ ...x })), ordersLeft, MAP: MAP.slice(), BR: { ...BRIDGE_ROT }, OBJ: OBJECTIVES.map(o => o.slice()), objHolder: objHolder ? objHolder.slice() : null });
+  undoStack.push({ tag, id: u && u.id, units: units.map(x => ({ ...x })), ordersLeft, MAP: MAP.slice(), BR: { ...BRIDGE_DIR }, OBJ: OBJECTIVES.map(o => o.slice()), objHolder: objHolder ? objHolder.slice() : null });
   if (undoStack.length > 60) undoStack.shift();
   updateUndo();
 }
 function clearUndo() { undoStack = []; updateUndo(); }
 function undo() {
   if (busy || over || !undoStack.length || (phase !== 'player' && phase !== 'deploy')) return;
-  const s0 = undoStack.pop(), mapChanged = s0.MAP.join() !== MAP.join() || JSON.stringify(s0.BR) !== JSON.stringify(BRIDGE_ROT);
-  units = s0.units; ordersLeft = s0.ordersLeft; MAP = s0.MAP; BRIDGE_ROT = s0.BR; OBJECTIVES = s0.OBJ; objHolder = s0.objHolder;
+  const s0 = undoStack.pop(), mapChanged = s0.MAP.join() !== MAP.join() || JSON.stringify(s0.BR) !== JSON.stringify(BRIDGE_DIR);
+  units = s0.units; ordersLeft = s0.ordersLeft; MAP = s0.MAP; BRIDGE_DIR = s0.BR; OBJECTIVES = s0.OBJ; objHolder = s0.objHolder;
   for (const u of units) { u.ax = u.ay = null; delete u.shake; }
   if (mapChanged) buildTerrain();
   if (phase === 'deploy') setOrdersAndWin();
@@ -1017,7 +1072,7 @@ function updateInfo() {
     const n = diceFor(sel, sel.c, sel.r, u);
     const aTxt = sel.square ? `anfallaren i fyrkant ${sgn(RULES.square.attack)}` : `Anfallaren ${aimTxt(sel.face, sel.c, sel.r, c, r)}`;
     const dTxt = u.square ? `målet i fyrkant ${sgn(RULES.square.defense + (sel.type === 'cav' ? RULES.square.vsCav : 0))}` : flankTxt(sel.type, u.face, c, r, sel.c, sel.r);
-    const cTxt = chargeBonus(sel) ? `, kavallerichock ${sgn(chargeBonus(sel))}` : '';
+    const cTxt = (chargeBonus(sel) ? `, kavallerichock ${sgn(chargeBonus(sel))}` : '') + (sel.flankLost ? ' (räknas inte – inga tärningar att bygga på)' : '');
     h += `<br><span style="color:#8a2420"><b>Anfall: ${n} tärningar</b>, ${Math.round(hitP(u.type) * 100)}% träff/tärning (≈${(n * hitP(u.type)).toFixed(1)} träffar)<br>${aTxt}, ${dTxt}${cTxt}</span>`;
   } else if (phase === 'player' && sel && selMoves && selMoves.has(key(c, r)) && !u) {
     const d = selMoves.get(key(c, r)).d;
@@ -1104,22 +1159,13 @@ function drawTile(g, x, y, t, R, c = -1, r = -1) {
     }
   }
   if (t === 'B') {
-    // Bron ligger på tvären mot floden: flodens riktning är medelvärdet av riktningarna till
-    // vattengrannarna (dubblerad vinkel, så att motsatta grannar räknas som samma riktning).
-    // Utan tydlig flodriktning läggs bron mellan landgrannarna i stället.
-    const axis = (pred, add) => {
-      let sx = 0, sy = 0;
-      if (c >= 0) for (const [nc, nr] of neighbors(c, r)) if (pred(ter(nc, nr))) {
-        const p = center(nc, nr), a = 2 * Math.atan2(p.y - y, p.x - x); sx += Math.cos(a); sy += Math.sin(a);
-      }
-      return Math.hypot(sx, sy) > 0.3 ? Math.atan2(sy, sx) / 2 + add : null;
-    };
-    const rot = (axis(t2 => '~B'.includes(t2), 0) ?? axis(t2 => !'~B'.includes(t2), -Math.PI / 2) ?? 0) + (c >= 0 ? BRIDGE_ROT[key(c, r)] || 0 : 0) * Math.PI / 3;
+    // Bron går rakt från kant till kant (axel k pekar mot grannen i riktning DIRS[k], −60° per steg)
+    const rot = -(c >= 0 ? bridgeAxis(c, r) : 1) * Math.PI / 3 - Math.PI / 2, L = W / 2 + 1;
     g.translate(x, y); g.rotate(rot); g.translate(-x, -y);
-    g.fillStyle = '#8a6a43'; g.fillRect(x - 11, y - S, 22, S * 2);
+    g.fillStyle = '#8a6a43'; g.fillRect(x - 11, y - L, 22, L * 2);
     g.strokeStyle = '#4e3a22'; g.lineWidth = 1;
-    for (let py = y - S; py < y + S; py += 5) { g.beginPath(); g.moveTo(x - 11, py); g.lineTo(x + 11, py); g.stroke(); }
-    g.lineWidth = 2; g.beginPath(); g.moveTo(x - 12, y - S); g.lineTo(x - 12, y + S); g.moveTo(x + 12, y - S); g.lineTo(x + 12, y + S); g.stroke();
+    for (let py = y - L + 2.5; py < y + L; py += 5) { g.beginPath(); g.moveTo(x - 11, py); g.lineTo(x + 11, py); g.stroke(); }
+    g.lineWidth = 2; g.beginPath(); g.moveTo(x - 12, y - L); g.lineTo(x - 12, y + L); g.moveTo(x + 12, y - L); g.lineTo(x + 12, y + L); g.stroke();
   }
   g.restore();
   hexPath(g, x, y, S); g.strokeStyle = 'rgba(60,45,25,.35)'; g.lineWidth = 1; g.stroke();
@@ -1146,7 +1192,7 @@ function drawBox(u, x, y) {
   const K = sideCol(u.side);
   grd.addColorStop(0, K.hi); grd.addColorStop(1, K.lo);
   ctx.fillStyle = grd; ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, 5); ctx.fill();
-  ctx.strokeStyle = K.edge; ctx.lineWidth = K.light ? 2.4 : 1.2; ctx.stroke();
+  ctx.strokeStyle = K.edge; ctx.lineWidth = K.light || K.inv ? 2.4 : 1.2; ctx.stroke();
   const sw = 26, sh = 15, sx = x - sw / 2, sy = y - h / 2 + 4;
   ctx.strokeStyle = K.ink; ctx.lineWidth = 1.6;
   if (u.type === 'ski') ctx.setLineDash([4, 3]);   // lätt infanteri: streckad ram
@@ -1351,6 +1397,7 @@ function render(now) {
 function renderFrame(now) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.drawImage(terrainLayer, 0, 0, LW, LH);
+  drawSideFlags();
   // Uppställningszoner
   if (phase === 'deploy') {
     for (const side of ['P', 'A']) {
@@ -1443,11 +1490,24 @@ function renderFrame(now) {
   drawScoreBadge();
 }
 
+// Ländernas flaggor i de tomma halvhexarna vid kartans kanter: udda rader har en lucka till
+// vänster och jämna rader en till höger. Den övre armén nära översta raderna, den nedre längst ned.
+function drawSideFlags() {
+  for (const side of ['A', 'P']) {
+    const fl = sideFlags(side); if (!fl.length) continue;
+    const odd = side === 'A' ? 1 : (ROWS - 1) % 2 ? ROWS - 1 : ROWS - 2;
+    const even = side === 'A' ? 0 : (ROWS - 1) % 2 ? ROWS - 2 : ROWS - 1;
+    const fw = 25, yl = center(0, odd).y - 12, yr = center(0, even).y - 12, xr = PAD + W * (COLS + 0.5) + 3;
+    drawFlag(ctx, fl[0], PAD - 3, yl, fw, 1, 0.88);
+    drawFlag(ctx, fl[1] || fl[0], xr, yr, fw, -1, 0.88);
+  }
+}
+
 // Medaljer och order kvar i kartans övre högra hörn, så att de syns utan att man scrollar.
-// Visas bara när sidopanelen används (på mobil/surfplatta finns raden under kartan i stället)
+// Visas när medaljerna inte syns under kartan (på mobil/surfplatta finns de där i stället)
 // och tonas ned när muspekaren är under den.
 function drawScoreBadge() {
-  if (phase === 'deploy' || document.getElementById('hud').offsetParent) return;
+  if (phase === 'deploy' || document.getElementById('hsp').offsetParent) return;   // medaljerna syns redan under kartan
   const w = 168, h = phase === 'player' && !over ? 58 : 36, x = LW - w - 8, y = 8;
   let a = 0.92;
   if (hover) { const p = center(hover.c, hover.r); if (p.x > x - S && p.y < y + h + S) a = 0.25; }

@@ -145,6 +145,18 @@ details td, details th { border:1px solid rgba(0,0,0,.2); padding:2px 4px; text-
   #mMsg { flex-basis:100%; }
 }
 
+/* Helskärm på dator (js/menu.js updateFsLayout): kartan över hela bredden, panelen under.
+   Medaljer och order visas i kartans hörn, under kartan bara status, ångra och nästa. */
+body.fs #wrap { padding:6px; gap:8px; }
+body.fs #boardBox { padding:5px; flex-basis:100%; max-width:none !important; }
+body.fs #board { max-width:100% !important; width:auto; max-height:calc(100vh - 175px); margin:0 auto; }
+body.fs aside { width:100%; }
+body.fs #boxP, body.fs #boxA, body.fs #status, body.fs #orders, body.fs .endrow, body.fs #hud .hs, body.fs #hord { display:none; }
+body.fs #hud { display:flex; align-items:center; gap:8px; margin-top:5px; }
+body.fs #hud .hmid { flex:1; text-align:center; min-width:0; }
+body.fs #hstat { font-family:var(--title); font-size:20px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+body.fs #hNext { white-space:nowrap; }
+
 /* ---------- Växla mellan slaget och regelverket ---------- */
 [hidden] { display:none !important; }
 #viewSwitch { display:flex; justify-content:center; gap:0; padding:12px 0 0; }
@@ -257,6 +269,12 @@ code { background:rgba(0,0,0,.07); padding:0 4px; border-radius:3px; font-size:.
 .swatches button { width:26px; height:26px; border-radius:50%; padding:0; border:2px solid rgba(0,0,0,.35); }
 .swatches button.on { outline:3px solid #ffd95a; outline-offset:1px; border-color:#000; }
 .swatches button:disabled { opacity:.25; cursor:not-allowed; }
+.swatches.nat { align-items:center; }
+.swatches.nat button { width:33px; height:23px; border-radius:2px; border:1px solid rgba(0,0,0,.45); overflow:hidden; background:none; }
+.swatches.nat button canvas { display:block; width:100%; height:100%; }
+.swatches.nat button.on { outline:3px solid #ffd95a; outline-offset:1px; border-color:#000; }
+.swatches .selname { font-family:var(--sc); font-size:14px; margin-left:4px; }
+.seg.small { margin:-2px 0 8px; } .seg.small button { padding:4px 6px; font-size:14px; }
 .stbtns { display:grid; grid-template-columns:1fr 1fr; gap:7px; }
 .stbtns button { padding:8px 6px; display:flex; flex-direction:column; align-items:center; font-size:16px; }
 .stbtns button small { font-size:12px; opacity:.75; font-style:italic; }

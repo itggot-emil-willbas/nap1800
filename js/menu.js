@@ -14,19 +14,50 @@ function setMenuMode(two) {
   st('stLblA').textContent = two ? 'Spelare 2 (uppe)' : 'Datorns armé';
 }
 
+// Färger eller länder. Med länder får arméerna historiska uniformsfärger och en flagga vid kartan.
+// Valet gäller slumpade slag, anpassade slag och verkliga platser – historiska slag har egna länder.
+let colMode = store.get('ornar_colmode') || (PALETTE[USER_COLORS.P].nation ? 'nat' : 'col');
 function buildSwatches() {
+  st('stColMode').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.cm === colMode));
+  st('stColHint').textContent = colMode === 'nat'
+    ? 'Historiska uniformsfärger och landets flagga vid kartans sida. Är två länders färger lika får den övre armén omvända rutor.'
+    : 'De historiska slagen använder alltid länderna som slogs där.';
+  const keys = colMode === 'nat' ? NATION_KEYS : COLOR_KEYS;
   document.querySelectorAll('#startScreen .swatches').forEach(box => {
     const side = box.dataset.side, other = side === 'P' ? 'A' : 'P';
-    box.innerHTML = Object.entries(PALETTE).map(([k, p]) =>
-      `<button type="button" data-col="${k}" title="${p.n}" aria-label="${p.n}" style="background:linear-gradient(${p.hi},${p.lo})"` +
-      ` class="${COLORS[side] === k ? 'on' : ''}" ${COLORS[other] === k ? 'disabled' : ''}></button>`).join('');
+    box.classList.toggle('nat', colMode === 'nat');
+    box.innerHTML = keys.map(k => {
+      const p = PALETTE[k], label = p.name || p.n;
+      const inner = p.nation ? `<canvas class="flag" data-flag="${k}" width="60" height="40"></canvas>` : '';
+      return `<button type="button" data-col="${k}" title="${label}" aria-label="${label}"${p.nation ? '' : ` style="background:linear-gradient(${p.hi},${p.lo})"`}` +
+        ` class="${USER_COLORS[side] === k ? 'on' : ''}" ${USER_COLORS[other] === k ? 'disabled' : ''}>${inner}</button>`;
+    }).join('') + (colMode === 'nat' ? `<span class="selname">${PALETTE[USER_COLORS[side]].name || ''}</span>` : '');
+    box.querySelectorAll('canvas.flag').forEach(cv => { const g = cv.getContext('2d'); g.drawImage(flagCanvas(cv.dataset.flag), 0, 0, 60, 40); });
   });
 }
+function chooseColors(c) {
+  USER_COLORS = c; store.set('ornar_colors', JSON.stringify(c));
+  // Slaget som pågår byter också, utom historiska slag som har sina egna länder
+  if (!(SCEN && SCEN.nat)) setColors({ ...c });
+}
 startScreen.addEventListener('click', e => {
+  const m = e.target.closest('#stColMode button');
+  if (m) {
+    colMode = m.dataset.cm; store.set('ornar_colmode', colMode);
+    // Byt till något i det valda läget om det som är valt hör till det andra
+    const pick = (side, avoid) => {
+      const cur = USER_COLORS[side], keys = colMode === 'nat' ? NATION_KEYS : COLOR_KEYS;
+      if (keys.includes(cur) && cur !== avoid) return cur;
+      const pref = colMode === 'nat' ? (side === 'P' ? 'fr' : 'gb') : (side === 'P' ? 'blue' : 'red');
+      return pref !== avoid ? pref : keys.find(k => k !== avoid);
+    };
+    const P = pick('P'), A = pick('A', P);
+    chooseColors({ P, A }); buildSwatches(); return;
+  }
   const b = e.target.closest('.swatches button'); if (!b || b.disabled) return;
   const side = b.parentElement.dataset.side;
-  setColors({ ...COLORS, [side]: b.dataset.col });
-  buildSwatches(); buildScenarioCards();
+  chooseColors({ ...USER_COLORS, [side]: b.dataset.col });
+  buildSwatches();
   if (!st('stTutBox').hidden) buildTutorial();
 });
 
@@ -46,9 +77,12 @@ function drawScenarioPreview(cv, sc) {
     const { x, y } = center(c, r);
     g.fillStyle = '#ffd95a'; g.strokeStyle = '#5c430c'; g.lineWidth = 3; g.strokeText('★', x, y); g.fillText('★', x, y);
   }
-  // Arméernas sidor
-  g.fillStyle = `rgba(${sideCol('A').rgb},.85)`; g.fillRect(0, 0, lw, 10);
-  g.fillStyle = `rgba(${sideCol('P').rgb},.85)`; g.fillRect(0, lh - 10, lw, 10);
+  // Arméernas sidor i ländernas färger, med flaggor
+  const nat = sc.nat || { P: ['fr'], A: ['ru'] };
+  g.fillStyle = `rgba(${PALETTE[nat.A[0]].rgb},.85)`; g.fillRect(0, 0, lw, 10);
+  g.fillStyle = `rgba(${PALETTE[nat.P[0]].rgb},.85)`; g.fillRect(0, lh - 10, lw, 10);
+  nat.A.forEach((f, i) => drawFlag(g, f, 22 + i * 100, 22, 78, 1, 1));
+  nat.P.forEach((f, i) => drawFlag(g, f, 22 + i * 100, lh - 22 - 78 * 2 / 3 * 1.7, 78, 1, 1));
 }
 function buildScenarioCards() {
   const size = sc => sc.cols >= 21 ? 'Stort' : sc.cols >= 17 ? 'Medel' : 'Litet';
@@ -130,10 +164,15 @@ function updateFsButtons() {
 }
 st('fsBtn').onclick = toggleFullscreen;
 st('fsHint').onclick = () => { st('fsHint').hidden = true; };
+// Helskärm på dator: kartan tar hela bredden och sidopanelen hamnar under (css: body.fs)
+function updateFsLayout() { document.body.classList.toggle('fs', isFull() && innerWidth > 1080); }
+document.addEventListener('fullscreenchange', updateFsLayout);
+document.addEventListener('webkitfullscreenchange', updateFsLayout);
+window.addEventListener('resize', updateFsLayout);
 document.addEventListener('fullscreenchange', updateFsButtons);
 document.addEventListener('webkitfullscreenchange', updateFsButtons);
 updateFsButtons();
 
-setColors(COLORS);
+setColors(battleColors());
 TWO_PLAYER = menuTwo;
 window.addEventListener('DOMContentLoaded', showMenu);
