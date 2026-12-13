@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = '0.4';
+const VERSION = '0.41';
 // ---------- Konstanter ----------
 // Hexagonens radie och bredd i pixlar, samt marginal runt kartan
 const S = 40, SQ3 = Math.sqrt(3), W = SQ3 * S, PAD = 14;
@@ -36,7 +36,7 @@ const sgn = v => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v);
 function terDesc(t) {
   const R = RULES.terrain[t];
   if (!R) return {
-    '.': `Inga effekter. Fri sikt och fri rörelse – här gör kavalleriets chock (${sgn(RULES.charge.dice)} tärning efter ${RULES.charge.minMove} steg) mest nytta.`,
+    '.': `Inga effekter. Fri sikt och fri rörelse – här gör kavalleriets chock (${sgn(RULES.charge.dice)} tärning efter minst ${RULES.charge.minMove} steg fram till fienden) mest nytta.`,
     '~': 'Oframkomlig. Går bara att korsa på broar. Skymmer inte sikten.',
     B: 'Vägen över floden. Som öppen mark, men inga medaljmål.' }[t];
   const parts = [`${sgn(R.mod)} tärning${R.cavMod !== R.mod ? ` (${sgn(R.cavMod)} för kavalleri)` : ''} mot förband här${t === 'H' ? ' om anfallaren inte står på kulle' : ''}.`];
@@ -165,18 +165,22 @@ function tryMap(allowRiver) {
   const g = Array.from({ length: ROWS }, () => Array(COLS).fill('.'));
   const mid = (ROWS - 1) / 2, scale = COLS * ROWS / 117;
   const free = (c, r) => g[r][c] === '.' && !isIn(objs, c, r);
-  // Mål nära kartans mitt, spegelvända runt mittpunkten så att ingen sida får dem närmare:
-  // ett mål på (c, r) har en tvilling med samma terräng på (COLS−1−c, ROWS−1−r).
-  // Vid udda antal står det sista mitt på kartan.
-  const K = objectiveCount(COLS), objs = [], midR = Math.floor(mid), objT = () => ['H', 'T', 'H', 'T', '.', 'F'][ri(6)];
+  // Mål nära kartans mitt. De kommer ungefär i par runt mittpunkten så att ingen sida får dem
+  // mycket närmare, men tvillingen flyttas lite i sidled och ibland en rad, och terrängen slumpas
+  // för sig. Vid udda antal hamnar det sista nära mitten.
+  const K = objectiveCount(COLS), objs = [], midR = Math.floor(mid), objT = () => ['H', 'T', 'H', 'T', '.', 'F', 'T', 'H'][ri(8)];
+  const clampC = c => Math.max(0, Math.min(COLS - 1, c)), clampR = r => Math.max(midR - 2, Math.min(ROWS - 1 - (midR - 2), r));
+  const add = (c, r) => {
+    for (let k = 0; k < 8 && isIn(objs, c, r); k++) { c = clampC(c + ri(3) - 1); r = clampR(r + ri(3) - 1); }   // upptagen: flytta lite
+    if (!isIn(objs, c, r)) { objs.push([c, r]); g[r][c] = objT(); }
+  };
   const pairs = Math.floor(K / 2), w = Math.floor(COLS / 2) / pairs;
   for (let i = 0; i < pairs; i++) {
-    const c = Math.floor(w * i + w * (0.15 + R() * 0.6)), r = midR + [0, 1, 1, 2][ri(4)] * (R() < 0.5 ? 1 : -1);
-    const c2 = COLS - 1 - c, r2 = ROWS - 1 - r, t = objT();
-    if (c2 === c && r2 === r) continue;
-    objs.push([c, r], [c2, r2]); g[r][c] = g[r2][c2] = t;
+    const c = Math.floor(w * i + w * (0.1 + R() * 0.75)), r = midR + [0, 1, 1, 2][ri(4)] * (R() < 0.5 ? 1 : -1);
+    const c2 = clampC(COLS - 1 - c + ri(5) - 2), r2 = clampR(ROWS - 1 - r + (R() < 0.35 ? (R() < 0.5 ? 1 : -1) : 0));
+    add(c, r); add(c2, r2);
   }
-  if (K % 2) { const c = Math.floor((COLS - 1) / 2); objs.push([c, midR]); g[midR][c] = objT(); }
+  if (K % 2) add(clampC(Math.floor((COLS - 1) / 2) + ri(5) - 2), midR + (R() < 0.3 ? (R() < 0.5 ? 1 : -1) : 0));
   // Flod: en slingrande linje från en kant, antingen på tvären eller längs kartan
   if (allowRiver && R() < 0.8) {
     const across = R() < 0.65, path = [];
@@ -520,8 +524,9 @@ function diceFor(a, ac, ar, d) {
   a.flankLost = pre <= 0 && !d.square && flankMod(a.type, d.face, d.c, d.r, ac, ar) > 0;   // för infotexten
   return Math.max(RULES.combat.minDice, pre + side);
 }
-// Kavallerichock: kavalleri som först har ridit minst RULES.charge.minMove steg detta drag får extra tärningar
-const charging = a => a.type === 'cav' && !a.square && a.moveDist >= RULES.charge.minMove;
+// Kavallerichock: kavalleri som har ridit minst RULES.charge.minMove steg detta drag och stannat
+// intill en fiende får extra tärningar
+const charging = a => a.type === 'cav' && !a.square && a.moveDist >= RULES.charge.minMove && adjEnemy(a.c, a.r, a.side);
 const chargeBonus = a => charging(a) ? RULES.charge.dice : 0;
 const canSquare = u => u.type === 'inf';
 // Intilliggande egna förband (max 2 räknas) gör att förbandet lättare står emot ⚑
@@ -1076,7 +1081,7 @@ function updateInfo() {
     h += `<br><span style="color:#8a2420"><b>Anfall: ${n} tärningar</b>, ${Math.round(hitP(u.type) * 100)}% träff/tärning (≈${(n * hitP(u.type)).toFixed(1)} träffar)<br>${aTxt}, ${dTxt}${cTxt}</span>`;
   } else if (phase === 'player' && sel && selMoves && selMoves.has(key(c, r)) && !u) {
     const d = selMoves.get(key(c, r)).d;
-    h += `<br>Flytta hit (${d} steg)${d > UT[sel.type].fireMove ? ' – kan inte skjuta efteråt' : !firesAfter(sel.type, d, c, r) ? ' – stannar i terrängen och kan inte strida detta drag' : sel.type === 'cav' && !sel.square && d >= RULES.charge.minMove ? ` – chock: ${sgn(RULES.charge.dice)} tärning vid anfall` : ''}`;
+    h += `<br>Flytta hit (${d} steg)${d > UT[sel.type].fireMove ? ' – kan inte skjuta efteråt' : !firesAfter(sel.type, d, c, r) ? ' – stannar i terrängen och kan inte strida detta drag' : sel.type === 'cav' && !sel.square && d >= RULES.charge.minMove && adjEnemy(c, r, sel.side) ? ` – chock: ${sgn(RULES.charge.dice)} tärning vid anfall` : ''}`;
   }
   el.innerHTML = h;
 }

@@ -21,14 +21,16 @@ const NATION_PAL = {
 for (const k in NATION_PAL) NATION_PAL[k].nation = k;
 const NATION_KEYS = Object.keys(NATION_PAL);
 
-// Två arméer med nästan samma färg (t.ex. Frankrike och Preussen) skulle bli svåra att skilja åt.
+// Två arméer med för lite kontrast (t.ex. Frankrike–Preussen eller Sverige–Ryssland) blir svåra att skilja åt.
 // Då får den övre armén omvända rutor: ljus botten med färgad kant och symbol (eller mörk botten
 // för vita arméer). Själva uniformerna på bilderna behåller sin färg.
 function colorsClash(a, b) {
   if (a === b) return true;
   if (a.light || b.light) return !!(a.light && b.light);
+  // Viktat avstånd: ögat skiljer rött och grönt tydligt men blått dåligt, så mörkblått mot
+  // mörkgrönt (Sverige–Ryssland) räknas som för lite kontrast, men blått mot rött inte
   const p = a.rgb.split(',').map(Number), q = b.rgb.split(',').map(Number);
-  return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 90;
+  return Math.hypot(3 * (p[0] - q[0]), 4 * (p[1] - q[1]), p[2] - q[2]) < 170;
 }
 function invertedKit(K) {
   if (K.light) return { ...K, hi: '#717c88', lo: '#434c57', edge: '#f4f1e8', ink: '#fff', pip: '#ffe7a0', inv: true, card: '#9c6b4a' };
@@ -115,8 +117,9 @@ function drawFlag(g, code, x, y, w, dir = 1, alpha = 0.9) {
   for (let i = 0; i < strips; i++) {
     const f = i / strips, sw = w / strips, wave = Math.sin(f * 5.2) * h * 0.06 * f;
     const dx = dir > 0 ? x + 1 + f * w : x - 1 - (f + 1 / strips) * w;
-    const sx = dir > 0 ? f * 96 : (1 - f - 1 / strips) * 96;
-    g.drawImage(src, sx, 0, 96 / strips, 64, dx, y + wave, sw + 0.6, h);
+    const sx = f * 96;   // flaggans inre kant (vid stången) först, åt båda hållen
+    if (dir > 0) g.drawImage(src, sx, 0, 96 / strips, 64, dx, y + wave, sw + 0.6, h);
+    else { g.save(); g.translate(dx + sw, y + wave); g.scale(-1, 1); g.drawImage(src, sx, 0, 96 / strips, 64, 0, 0, sw + 0.6, h); g.restore(); }
   }
   g.restore();
 }

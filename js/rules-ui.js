@@ -116,7 +116,7 @@ function buildRulesView() {
   ]);
   const battle = small([
     ['Order per drag', 'vid 10 förband, skalas med arméns storlek', num('battle.ordersPer10', 'Order per drag (vid 10 förband)', 1, 20, 'battle')],
-    ['Kavallerichock', 'extra tärningar när kavalleri anfaller efter att ha ridit', num('charge.dice', 'Kavallerichock – extra tärningar', 0, 5, 'move')],
+    ['Kavallerichock', 'extra tärningar när kavalleri har ridit fram till fienden och anfaller', num('charge.dice', 'Kavallerichock – extra tärningar', 0, 5, 'move')],
     ['…minsta ridsträcka för chock', 'steg kavalleriet måste ha ridit samma drag', num('charge.minMove', 'Kavallerichock – minsta antal steg', 1, 6, 'move')],
     ['Vridning efter ett steg bakåt', 'steg om 60° (3 = helt om), för alla förband', num('move.backStepTurn', 'Vridning efter ett steg rakt bakåt', 0, 3, 'move')],
     ['Medaljer för seger', 'vid 10 förband, skalas med arméns storlek', num('battle.winPer10', 'Medaljer för seger (vid 10 förband)', 1, 30, 'battle')],
